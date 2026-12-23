@@ -63,6 +63,12 @@ def is_placeholder(val: str) -> bool:
 
 def check_text(path: str, text: str):
     problems = []
+    # build-profile.json5 若被 DevEco 写入签名材料（证书路径/密码），必须拦截
+    if path.replace("\\", "/").endswith("build-profile.json5"):
+        if re.search(r"signingConfigs\s*\"?\s*:\s*\[\s*\{", text) or re.search(
+            r'"(?:certpath|storeFile|storePassword|keyPassword)"\s*:', text
+        ):
+            problems.append((path, 0, "build-profile.json5 含真实签名配置/证书路径，请勿提交（可用 git update-index --skip-worktree 忽略本地改动）"))
     for rx, label in SECRET_PATTERNS:
         for m in rx.finditer(text):
             line = text.count("\n", 0, m.start()) + 1

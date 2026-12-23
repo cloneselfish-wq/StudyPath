@@ -1,3 +1,8 @@
+// ⚠️ 敏感配置提醒（防止误提交）：
+// 1) 本文件会进入公开 Git 仓库：signingConfigs 必须保持为空数组 []；
+// 2) 鸿蒙自动签名生成的证书路径/加密密码/Profile 由 DevEco 写在本机（如 .sign/ 或 .ohos 目录），
+//    已被 .gitignore 忽略，严禁粘贴到本文件或提交/推送到 Git！
+// 3) 若本机自动签名改写了本文件，请勿 git add；可用 git update-index --skip-worktree app/build-profile.json5 忽略本地改动。
 {
   "app": {
     "signingConfigs": [],
