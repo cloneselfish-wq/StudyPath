@@ -1,0 +1,93 @@
+# ============================================================================
+# StudyPath —— 提交前必读
+# 1) 本仓库为公开仓库：任何真实密码、API Key、Token、私钥、证书、签名配置、
+#    个人服务器域名/IP/SSH 别名、内网路径，一律不得提交！
+# 2) 本地私有配置请放在下列已忽略的位置（参考 *.example 模板）：
+#      - app/entry/src/main/ets/common/LocalOverrides.ets  （App 默认后端地址）
+#      - .env / .env.local                                 （后端与脚本环境变量）
+#      - .sign/ 或 app/.sign/                              （鸿蒙签名材料）
+# 3) 已启用提交前扫描：tools/hooks/pre-commit -> tools/check_secrets.py
+#    安装：cp tools/hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+# ============================================================================
+
+# ---- 环境与密钥（务必保持忽略） ----
+.env
+.env.*
+!.env.example
+!*.env.example
+*.local
+*.pem
+*.key
+*.p12
+*.p7b
+*.cer
+*.jks
+*.keystore
+*.pfx
+secrets.*
+*secret*.json
+
+# ---- 鸿蒙工程本地配置 / 签名 / 构建产物 ----
+app/.sign/
+sign-config.json5
+app/.idea/
+app/.hvigor/
+app/oh_modules/
+app/entry/oh_modules/
+app/build/
+app/entry/build/
+app/.tmp-*
+app/entry/src/main/ets/common/LocalOverrides.ets
+*.hap
+*.har
+*.hsp
+*.app
+*.appx
+*.aab
+
+# ---- 本地数据与题库/OCR 中间产物 ----
+data/
+ocr/
+.cache/
+.tmp/
+# 受版权保护的教材 OCR 样例输出不随代码仓库分发
+docs/ocr-samples/
+docs/ocr-bench/clean/
+*.miora
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+backup*/
+*.tar
+*.tar.gz
+*.zip
+*.7z
+
+# ---- Python ----
+.venv*/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# ---- 个人工作区记忆 / 日志 ----
+.workbuddy/
+*.log
+
+# ---- 系统与编辑器 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.vscode/
+.idea/
+!.vscode/extensions.json

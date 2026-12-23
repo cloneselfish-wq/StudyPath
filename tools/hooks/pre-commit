@@ -1,0 +1,16 @@
+#!/bin/sh
+# ============================================================================
+# StudyPath pre-commit 钩子：阻止把密码 / API Key / 证书 / 私有配置提交到 Git。
+# 安装：cp tools/hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+# 紧急绕过（不推荐）：git commit --no-verify
+# ============================================================================
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if command -v python >/dev/null 2>&1; then
+    PY=python
+elif command -v python3 >/dev/null 2>&1; then
+    PY=python3
+else
+    echo "[pre-commit] 未找到 python，无法执行敏感信息扫描；请安装 Python 3 后重试。" >&2
+    exit 1
+fi
+"$PY" -X utf8 tools/check_secrets.py --staged

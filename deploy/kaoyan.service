@@ -1,0 +1,24 @@
+# ============================================================================
+# ⚠️ 部署模板（含占位符）：不包含任何真实服务器信息。
+# 复制到服务器 /etc/systemd/system/kaoyan.service 后按实际环境修改 User、路径、端口。
+# 切勿把真实账号、路径、域名、IP、密码写进仓库或提交到 Git！
+# 敏感环境变量请放到服务器 /etc/studypath.env（chmod 600），不要提交。
+# ============================================================================
+[Unit]
+Description=StudyPath backend (FastAPI + SQLite)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=studypath
+WorkingDirectory=/opt/studypath
+Environment=KAOYAN_DB=/opt/studypath/data/studypath.db
+Environment=KAOYAN_PAGES=/opt/studypath/pages_root
+# 可选：由服务器本地文件注入敏感变量（文件不入库）
+EnvironmentFile=-/etc/studypath.env
+ExecStart=/opt/studypath/venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 18081
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

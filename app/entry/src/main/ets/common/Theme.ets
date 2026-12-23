@@ -1,0 +1,14 @@
+export const C_BG: string = '#f2f4f8';
+export const C_CARD: string = '#ffffff';
+export const C_PRIMARY: string = '#2f6fed';
+export const C_PRIMARY_BG: string = '#e8f0fe';
+export const C_TEXT: string = '#1c2333';
+export const C_SUB: string = '#6b7280';
+export const C_LINE: string = '#e6e8ee';
+export const C_GREEN: string = '#15803d';
+export const C_GREEN_BG: string = '#e7f6ec';
+export const C_RED: string = '#dc2626';
+export const C_RED_BG: string = '#fdecec';
+export const C_ORANGE: string = '#c2660a';
+export const C_ORANGE_BG: string = '#fef3e2';
+export const C_CHIP: string = '#f0f2f6';

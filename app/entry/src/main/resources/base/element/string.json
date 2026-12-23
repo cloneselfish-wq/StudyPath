@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "考研复习助手"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "StudyPath 考研复习"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "StudyPath"
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<link rel="stylesheet" href="katex/katex.min.css">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body { color: #1f2328; font-family: "HarmonyOS Sans SC", "HarmonyOS Sans", sans-serif; font-size: 17px; line-height: 1.62; word-break: break-word; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+  #root { padding: 2px 2px 4px 2px; }
+  b { font-weight: 600; }
+  .katex { font-size: 1.08em; }
+  .katex-display { margin: 0.45em 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .katex-display > .katex { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="katex/katex.min.js"></script>
+<script src="katex/auto-render.min.js"></script>
+<script>
+function escHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function mdLite(md) {
+  var h = escHtml(md);
+  h = h.replace(/^#{1,6}\s*(.+)$/gm, '<b>$1</b>');
+  h = h.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+  h = h.replace(/\n/g, '<br>');
+  return h;
+}
+function reportHeight() {
+  try {
+    var r = document.getElementById('root').getBoundingClientRect();
+    var h = Math.ceil(r.height) + 6;
+    if (window.arkProxy && window.arkProxy.onHeight) {
+      window.arkProxy.onHeight(h);
+    }
+  } catch (e) { }
+}
+window.renderMd = function (md) {
+  if (md === null || md === undefined) { md = ''; }
+  var root = document.getElementById('root');
+  root.innerHTML = mdLite(String(md));
+  if (window.renderMathInElement) {
+    try {
+      renderMathInElement(root, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '$', right: '$', display: false },
+          { left: '\\[', right: '\\]', display: true },
+          { left: '\\(', right: '\\)', display: false }
+        ],
+        throwOnError: false,
+        strict: false,
+        trust: true,
+        macro: { '\\le': '\\leqslant', '\\ge': '\\geqslant' }
+      });
+    } catch (e) { }
+  }
+  reportHeight();
+  setTimeout(reportHeight, 80);
+  setTimeout(reportHeight, 300);
+};
+window.addEventListener('load', function () {
+  if (window.__pendingMd !== undefined) {
+    window.renderMd(window.__pendingMd);
+    window.__pendingMd = undefined;
+  }
+});
+</script>
+</body>
+</html>

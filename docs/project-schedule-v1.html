@@ -1,0 +1,714 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>考研备考 App · 项目排程 v1</title>
+<style>
+:root{
+  --bg:#f3f0e9;
+  --surface:#fbf9f4;
+  --ink:#1e1c18;
+  --ink-2:#4a463e;
+  --muted:#7a7468;
+  --line:#e2dccf;
+  --hero-bg:#1b2721;
+  --hero-ink:#f2eee4;
+  --hero-muted:#a3b0a6;
+  --accent:#c2452d;
+  --accent-soft:#fbeae5;
+
+  --c-p0:#a87617; --c-p0-bg:#f4e3b8;
+  --c-p1:#3a66a3; --c-p1-bg:#dbe6f5;
+  --c-p2:#2a7a58; --c-p2-bg:#d5ecdf;
+  --c-p3:#6f55a0; --c-p3-bg:#e4dbf4;
+  --c-p4:#b55f24; --c-p4-bg:#f6dfc9;
+  --c-p5:#a33646; --c-p5-bg:#f5d9dd;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+  font-size:15.5px;line-height:1.65;-webkit-font-smoothing:antialiased;
+}
+b,strong{font-weight:700}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+
+/* ---------- hero ---------- */
+.hero{position:relative;background:var(--hero-bg);color:var(--hero-ink);overflow:hidden}
+.hero::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+  background-size:34px 34px;
+  -webkit-mask-image:radial-gradient(ellipse at 72% 10%,#000 0%,transparent 72%);
+          mask-image:radial-gradient(ellipse at 72% 10%,#000 0%,transparent 72%);
+}
+.hero::after{
+  content:"";position:absolute;right:-140px;top:-160px;width:560px;height:560px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,rgba(226,118,80,.30),transparent 62%);
+  filter:blur(4px);pointer-events:none;
+}
+.hero-inner{position:relative;display:grid;grid-template-columns:1.35fr .85fr;gap:40px;align-items:end;padding-top:54px;padding-bottom:48px}
+.eyebrow{font-size:11.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--hero-muted);font-weight:700;margin:0}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.08;margin:16px 0 14px;font-weight:800;letter-spacing:-.01em}
+.hero .sub{color:var(--hero-muted);font-size:15px;max-width:580px;margin:0}
+.hero .sub b{color:var(--hero-ink);font-weight:600}
+.hero-stats{display:flex;flex-wrap:wrap;gap:12px 30px;margin-top:30px}
+.hs{display:flex;align-items:baseline;gap:8px}
+.hs b{font-size:26px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.hs span{font-size:12.5px;color:var(--hero-muted)}
+.cd{
+  background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.14);
+  border-radius:18px;padding:22px 24px 18px;position:relative;
+}
+.cd .lbl{font-size:11.5px;letter-spacing:.16em;color:var(--hero-muted);text-transform:uppercase;font-weight:700}
+.cd .num{font-size:clamp(56px,7vw,88px);font-weight:800;line-height:.98;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:#fff;margin:8px 0 4px}
+.cd .num small{font-size:.28em;font-weight:600;margin-left:8px;color:var(--hero-muted);letter-spacing:.05em}
+.cd .date{font-size:12.5px;color:var(--hero-muted);font-variant-numeric:tabular-nums}
+.cd .note{margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.10);font-size:12px;color:var(--hero-muted)}
+
+/* ---------- toc ---------- */
+.toc{position:sticky;top:0;z-index:50;background:rgba(243,240,233,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.toc-inner{max-width:1120px;margin:0 auto;padding:10px 24px;display:flex;gap:6px 18px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+.toc-inner::-webkit-scrollbar{display:none}
+.toc a{color:var(--ink-2);text-decoration:none;font-size:13.5px;font-weight:600;padding:4px 2px;border-bottom:2px solid transparent}
+.toc a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+.toc .toc-tag{margin-left:auto;color:var(--muted);font-size:12px;font-weight:500;padding:4px 0}
+
+/* ---------- sections ---------- */
+main{padding:6px 0 40px}
+section{padding:42px 0 4px}
+.sec-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.sec-head .kick{font-size:12px;font-weight:800;letter-spacing:.18em;color:var(--accent);font-variant-numeric:tabular-nums}
+.sec-head h2{font-size:clamp(22px,2.6vw,28px);margin:0;letter-spacing:-.01em}
+.sec-head p{flex-basis:100%;margin:0;color:var(--muted);font-size:14px}
+
+.lede{font-size:16px;color:var(--ink-2);max-width:860px;margin:0 0 18px}
+.lede b{color:var(--ink)}
+
+/* ---------- cards ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.card .k{font-size:11.5px;letter-spacing:.14em;color:var(--muted);font-weight:800;text-transform:uppercase}
+.card h3{margin:8px 0 6px;font-size:17px;letter-spacing:-.01em}
+.card p{margin:0;font-size:14px;color:var(--ink-2)}
+
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.factbox{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 20px}
+.factbox h4{margin:0 0 8px;font-size:14px}
+.factbox.assume{border-style:dashed;background:transparent}
+.factbox ul{margin:0;padding-left:18px;font-size:13.5px;color:var(--ink-2)}
+.factbox li{margin:3px 0}
+.factbox li::marker{color:var(--muted)}
+
+/* ---------- gantt ---------- */
+.gantt{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px 20px 14px;overflow-x:auto}
+.gantt-inner{min-width:820px}
+.g-row{display:grid;grid-template-columns:168px 1fr}
+.g-row.g-head .g-label{padding:0 10px 8px 0;font-size:11px;color:var(--muted);letter-spacing:.08em;font-weight:700;align-self:end}
+.g-track{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));align-items:center;position:relative}
+.g-head .g-track span{font-size:11px;color:var(--muted);text-align:center;padding:0 0 8px;font-variant-numeric:tabular-nums}
+.g-row:not(.g-head) .g-track{
+  border-top:1px solid var(--line);
+  background-image:repeating-linear-gradient(to right,transparent 0,transparent calc(100% / 13 - 1px),rgba(190,182,166,.55) calc(100% / 13 - 1px),rgba(190,182,166,.55) calc(100% / 13));
+}
+.g-label{padding:9px 10px 9px 0;font-size:13px;line-height:1.35}
+.g-label b{font-weight:800}
+.g-label .g-date{display:block;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:1px}
+.g-bar{
+  border-radius:8px;padding:6px 10px;font-size:12.5px;font-weight:600;line-height:1.3;
+  border-left:4px solid var(--muted);background:#eceae2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  margin:5px 2px;min-width:0;
+}
+.g-bar.p0{background:var(--c-p0-bg);border-left-color:var(--c-p0)}
+.g-bar.p1{background:var(--c-p1-bg);border-left-color:var(--c-p1)}
+.g-bar.p2{background:var(--c-p2-bg);border-left-color:var(--c-p2)}
+.g-bar.p3{background:var(--c-p3-bg);border-left-color:var(--c-p3)}
+.g-bar.p4{background:var(--c-p4-bg);border-left-color:var(--c-p4)}
+.g-bar.p5{background:var(--c-p5-bg);border-left-color:var(--c-p5)}
+.g-bar.r{background:transparent;border-left:2px dashed #a49e90;color:var(--muted);font-weight:500;padding:4px 8px}
+.g-divider{grid-column:1/-1;height:1px;background:var(--line);margin:6px 0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.sw-p0{background:var(--c-p0)}.sw-p1{background:var(--c-p1)}.sw-p2{background:var(--c-p2)}
+.sw-p3{background:var(--c-p3)}.sw-p4{background:var(--c-p4)}.sw-p5{background:var(--c-p5)}
+
+/* ---------- phase cards ---------- */
+.phase{
+  position:relative;background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:20px 24px 18px 30px;margin-bottom:14px;overflow:hidden;
+}
+.phase::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--pc)}
+.phase-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.phase-id{font-size:12.5px;font-weight:800;letter-spacing:.1em;color:var(--pc)}
+.phase h3{margin:0;font-size:19px;letter-spacing:-.01em}
+.phase .when{margin-left:auto;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.phase .when b{color:var(--ink-2);font-weight:700}
+.phase .goal{margin:8px 0 10px;font-size:14px;color:var(--ink-2)}
+.phase .goal b{color:var(--ink)}
+.phase ul{margin:0 0 12px;padding-left:20px;font-size:14px;color:var(--ink-2)}
+.phase li{margin:4px 0}
+.phase li::marker{color:var(--pc)}
+.phase .hint{font-size:12.5px;color:var(--muted);margin:-4px 0 10px}
+.gate{
+  display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:8px;
+  background:var(--pcbg);border-radius:10px;padding:7px 12px;font-size:13px;color:#2c2a25;
+}
+.gate b{font-weight:800;letter-spacing:.02em}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:.92em;background:rgba(30,28,24,.07);padding:1px 5px;border-radius:5px}
+
+/* ---------- tables ---------- */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:13.8px;min-width:640px}
+th{
+  text-align:left;font-weight:700;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--muted);padding:11px 14px;border-bottom:1px solid var(--line);white-space:nowrap;background:rgba(30,28,24,.02);
+}
+td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td.num,th.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.chip{display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:#eee9dd;color:var(--ink-2);white-space:nowrap}
+.chip.hi{background:#f6d8d5;color:#9c2f20}
+.chip.mid{background:#f6e8c8;color:#8a6415}
+.chip.lo{background:#dceade;color:#2c6a49}
+.chip.blue{background:var(--c-p1-bg);color:#2d5488}
+
+/* ---------- chain ---------- */
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:8px 6px;font-size:13.5px}
+.chain .node{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-weight:600}
+.chain .node.key{border-color:var(--accent);background:var(--accent-soft);color:#7a2a1a}
+.chain .arrow{color:var(--muted);font-weight:700}
+.chain-note{margin-top:10px;font-size:12.5px;color:var(--muted)}
+.two-chains{display:grid;gap:12px}
+
+/* ---------- decisions ---------- */
+.dec-note{font-size:13px;color:var(--muted);margin:10px 0 0}
+
+/* ---------- callout ---------- */
+.callout{background:var(--hero-bg);color:var(--hero-ink);border-radius:18px;padding:24px 28px;position:relative;overflow:hidden}
+.callout::after{content:"";position:absolute;right:-80px;bottom:-120px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle at 40% 40%,rgba(226,118,80,.25),transparent 65%);pointer-events:none}
+.callout h3{margin:0 0 6px;font-size:19px}
+.callout p{margin:0;color:var(--hero-muted);font-size:13.5px}
+.callout ol{margin:14px 0 0;padding-left:22px;font-size:14.5px;position:relative;z-index:1}
+.callout li{margin:7px 0}
+.callout li b{color:#fff}
+.callout code{background:rgba(255,255,255,.10);color:#f4ede1}
+
+footer{border-top:1px solid var(--line);padding:22px 0 34px;color:var(--muted);font-size:12.5px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between}
+
+/* ---------- responsive ---------- */
+@media (max-width:860px){
+  .hero-inner{grid-template-columns:1fr;gap:26px;padding-top:40px;padding-bottom:38px}
+  .cards3{grid-template-columns:1fr}
+  .two-col{grid-template-columns:1fr}
+}
+@media (max-width:600px){
+  .wrap{padding:0 16px}
+  .phase{padding:16px 16px 14px 22px}
+  .phase .when{margin-left:0;flex-basis:100%}
+}
+@media print{
+  .toc{display:none}
+  body{background:#fff}
+  .hero,.callout{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .phase,.card{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+
+<!-- ======================= HERO ======================= -->
+<header class="hero">
+  <div class="wrap hero-inner">
+    <div>
+      <p class="eyebrow">StudyPath · Project Schedule · v1</p>
+      <h1>考研备考 App<br>项目排程</h1>
+      <p class="sub">
+        目标：<b>2027 年 12 月 初试</b>（预估 12/18–19）· 四科：数一 · 英一 · 408 · 政治<br>
+        形态：纯血鸿蒙原生 App + 家服 FastAPI / SQLite · 单人自用 · 业余推进
+      </p>
+      <div class="hero-stats">
+        <div class="hs"><b>6</b><span>阶段</span></div>
+        <div class="hs"><b>8</b><span>里程碑</span></div>
+        <div class="hs"><b>2</b><span>P0 前置探针</span></div>
+        <div class="hs"><b>09·01</b><span>功能冻结</span></div>
+      </div>
+    </div>
+    <div class="cd">
+      <div class="lbl">距初试 · 预估</div>
+      <div class="num"><span id="cd-days">362</span><small>天</small></div>
+      <div class="date">2027-12-18 08:30（正式时间待官方 9 月公布）</div>
+      <div class="note">排程依据：kaoyan-app《交接文档》2026-12-21 · 本页为 v1 草案，待拍板</div>
+    </div>
+  </div>
+</header>
+
+<!-- ======================= TOC ======================= -->
+<nav class="toc">
+  <div class="toc-inner">
+    <a href="#summary">一页看懂</a>
+    <a href="#timeline">总览时间线</a>
+    <a href="#phases">阶段详情</a>
+    <a href="#milestones">里程碑</a>
+    <a href="#path">关键路径</a>
+    <a href="#effort">工时</a>
+    <a href="#risks">风险</a>
+    <a href="#decisions">待拍板</a>
+    <span class="toc-tag">排程 v1 · 2026-12-21</span>
+  </div>
+</nav>
+
+<main>
+
+<!-- ======================= SUMMARY ======================= -->
+<section id="summary">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kick">01</span>
+      <h2>一页看懂</h2>
+    </div>
+    <div class="cards3">
+      <div class="card">
+        <div class="k">排程骨架</div>
+        <h3>先定案，再闭环，最后冻结</h3>
+        <p>P0 探针 3 周 → 后端 + 鸿蒙跑通 P0 闭环 8 周 → 自用打磨 5 周 → 题库扩容 11 周 → 增强 9 周 → 9/1 起功能冻结，只修 bug 进考场。</p>
+      </div>
+      <div class="card">
+        <div class="k">关键风险前置</div>
+        <h3>两个 P0 未知数 1 月上旬打掉</h3>
+        <p>题库 PDF 的实际形态、代理提醒权限能不能申请到——都放进 Phase 0 做实验。两条都有兜底，拿不到结论也不阻塞 1 月中旬开工。</p>
+      </div>
+      <div class="card">
+        <div class="k">边界</div>
+        <h3>开发让位于复习</h3>
+        <p>一季度搭完 MVP；暑期只做周末增强；9 月起冻结。倒计时里最贵的四个月不碰新功能，App 只是配角的工具。</p>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="factbox">
+        <h4>已确认（来自交接文档，不再讨论）</h4>
+        <ul>
+          <li>纯血鸿蒙 HarmonyOS NEXT，原生 ArkTS / ArkUI，DevEco Studio</li>
+          <li>后端 FastAPI + SQLite 单容器，部署在家服 Docker（<code>ssh <your-server></code>）</li>
+          <li>题库来源：既有复习资料 / 题库的 PDF 电子版</li>
+          <li>四科：数学一、英语一、计算机 408、考研政治</li>
+          <li>代理提醒受管控，只是「督促强度」的上限未知，不影响清单 / 打卡 / 看板</li>
+        </ul>
+      </div>
+      <div class="factbox assume">
+        <h4>本版排程假设（未拍板，可按你的实际改）</h4>
+        <ul>
+          <li>初试日按 <b>2027-12-18 / 19</b> 预估（官方 2027 年 9 月前后公布）</li>
+          <li>每周投入 <b>5–8 小时</b>（上班之余），春节 / 加班周降速</li>
+          <li>PDF 样本希望 <b>2027-01-03</b> 前给到，数一 / 408 优先</li>
+          <li>网络：云服 nginx 子路径 <code>/kaoyan</code> 反代 + 现有鉴权；Tailscale 作备选</li>
+          <li><b>2027-09-01</b> 起功能冻结</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= TIMELINE ======================= -->
+<section id="timeline">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kick">02</span>
+      <h2>总览时间线</h2>
+      <p>横向 13 个月（2026-12 → 2027-12）。条块按月份近似覆盖，精确起止写在左侧。最底一行是备考节奏的假设划分。</p>
+    </div>
+
+    <div class="gantt">
+      <div class="gantt-inner">
+
+        <div class="g-row g-head">
+          <div class="g-label">2026 → 2027</div>
+          <div class="g-track">
+            <span>12月</span><span>1月</span><span>2月</span><span>3月</span><span>4月</span><span>5月</span><span>6月</span>
+            <span>7月</span><span>8月</span><span>9月</span><span>10月</span><span>11月</span><span>12月</span>
+          </div>
+        </div>
+
+        <div class="g-row">
+          <div class="g-label"><b style="color:var(--c-p0)">P0</b> 探针与定案<span class="g-date">12/22 → 01/10</span></div>
+          <div class="g-track"><div class="g-bar p0" style="grid-column:1/3">探针与定案</div></div>
+        </div>
+        <div class="g-row">
+          <div class="g-label"><b style="color:var(--c-p1)">P1</b> 骨架 + P0 闭环<span class="g-date">01/11 → 03/07</span></div>
+          <div class="g-track"><div class="g-bar p1" style="grid-column:2/5">骨架 + P0 闭环</div></div>
+        </div>
+        <div class="g-row">
+          <div class="g-label"><b style="color:var(--c-p2)">P2</b> 自用打磨 + 督促<span class="g-date">03/08 → 04/11</span></div>
+          <div class="g-track"><div class="g-bar p2" style="grid-column:4/6">自用打磨 + 督促 v1</div></div>
+        </div>
+        <div class="g-row">
+          <div class="g-label"><b style="color:var(--c-p3)">P3</b> 题库扩容<span class="g-date">04/12 → 06/30</span></div>
+          <div class="g-track"><div class="g-bar p3" style="grid-column:5/8">题库扩容 · 数一 + 408</div></div>
+        </div>
+        <div class="g-row">
+          <div class="g-label"><b style="color:var(--c-p4)">P4</b> P1 增强 · 按需<span class="g-date">07/01 → 08/31</span></div>
+          <div class="g-track"><div class="g-bar p4" style="grid-column:8/10">P1 增强（按需，只排周末）</div></div>
+        </div>
+        <div class="g-row">
+          <div class="g-label"><b style="color:var(--c-p5)">P5</b> 冲刺 · 冻结<span class="g-date">09/01 → 12/19</span></div>
+          <div class="g-track"><div class="g-bar p5" style="grid-column:10/14">冲刺期 · 功能冻结 · 只修 bug</div></div>
+        </div>
+
+        <div class="g-row">
+          <div class="g-label"><b class="muted">节奏</b> 备考三轮<span class="g-date">假设，按通用划分</span></div>
+          <div class="g-track">
+            <div class="g-bar r" style="grid-column:1/8">基础期</div>
+            <div class="g-bar r" style="grid-column:8/11">强化期</div>
+            <div class="g-bar r" style="grid-column:11/14">冲刺期</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><i class="sw-p0"></i>P0 探针</span>
+      <span><i class="sw-p1"></i>P1 骨架闭环</span>
+      <span><i class="sw-p2"></i>P2 打磨</span>
+      <span><i class="sw-p3"></i>P3 题库扩容</span>
+      <span><i class="sw-p4"></i>P4 增强</span>
+      <span><i class="sw-p5"></i>P5 冲刺</span>
+      <span>◆ 考试日：2027-12-18/19（预估）</span>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= PHASES ======================= -->
+<section id="phases">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kick">03</span>
+      <h2>阶段详情</h2>
+      <p>每个阶段都带一个「出口门」——过了才进下一段，过不了就停下来砍范围，别带病前进。</p>
+    </div>
+
+    <article class="phase" style="--pc:var(--c-p0);--pcbg:var(--c-p0-bg)">
+      <div class="phase-head">
+        <span class="phase-id">PHASE 0</span>
+        <h3>探针与定案</h3>
+        <span class="when"><b>2026-12-22 → 2027-01-10</b> · 3 周 · 约 20h</span>
+      </div>
+      <p class="goal"><b>目标：</b>把两个 P0 未知数打掉，同时把开发环境一次铺好。</p>
+      <ul>
+        <li><b>样本体检</b>：收四科代表 PDF（数一 / 408 优先），PyMuPDF 探针看有无文本层、公式密度、扫描页占比 → 给出分流建议<br><span class="chip lo">已验 12-21</span> 数一 660 三本（~290 DPI）+ 408 王道 26 四本（~192 DPI）全是纯扫描件 → <b>走 OCR / 多模态路线</b>；408 真题 16/17 份、讲义 275 份自带文本层可直接抽；剩 OCR 引擎选型试跑</li>
+        <li><b>环境</b>：DevEco Studio 安装、实名认证、调试证书、自动签名、真机 UDID 注册、<code>hdc install</code> 跑通空壳</li>
+        <li><b>提醒实验</b>：最小 Demo 测 <code>reminderAgentManager</code> 申请流程与真实表现；Calendar Kit 日历提醒兜底链路；本地通知边界</li>
+        <li><b>三份结论</b>：题库管线形态 / 督促强度上限 / 网络方案（云服 <code>/kaoyan</code> 反代 vs Tailscale）→ 回填交接文档</li>
+      </ul>
+      <p class="hint">兜底：样本没到就先按「无公式科」预案开工，不阻塞 P1。</p>
+      <div class="gate"><b>✓ 出口门</b> 三份带证据的结论落档 + 真机装上空壳</div>
+    </article>
+
+    <article class="phase" style="--pc:var(--c-p1);--pcbg:var(--c-p1-bg)">
+      <div class="phase-head">
+        <span class="phase-id">PHASE 1</span>
+        <h3>骨架 + P0 闭环</h3>
+        <span class="when"><b>2027-01-11 → 2027-03-07</b> · 8 周 · 约 60h</span>
+      </div>
+      <p class="goal"><b>目标：</b>后端上线、真机跑通「今日任务 + 打卡 + 进度看板 + 倒计时」。</p>
+      <ul>
+        <li><b>后端</b>：FastAPI + SQLite 数据模型（科目 / 知识点 / 题目 / 单词 / 每日计划 / 打卡 / 进度）+ Dockerfile → 家服容器</li>
+        <li><b>入口</b>：云服 nginx 子路径 <code>/kaoyan</code> 反代 + basic auth（复用现有模式）</li>
+        <li><b>题库管线 v1</b>（只做无公式科）：英一单词表 + 政治文字题 → JSON → 校验 → 灌库</li>
+        <li><b>鸿蒙端</b>：工程结构、网络层、首页（倒计时 + 今日任务 + 打卡）、进度看板</li>
+        <li><b>规则 + 联调</b>：每日题量 / 单词量可调；真机联调、修 bug</li>
+      </ul>
+      <p class="hint">春节（2/6）前后一周降速，已在 8 周里留 buffer。</p>
+      <div class="gate"><b>✓ 出口门</b> 真机连续 7 天自用可用，数据有进有出</div>
+    </article>
+
+    <article class="phase" style="--pc:var(--c-p2);--pcbg:var(--c-p2-bg)">
+      <div class="phase-head">
+        <span class="phase-id">PHASE 2</span>
+        <h3>自用打磨 + 督促 v1</h3>
+        <span class="when"><b>2027-03-08 → 2027-04-11</b> · 5 周 · 约 30h</span>
+      </div>
+      <p class="goal"><b>目标：</b>用得顺手，督促按 P0 结论落地（能多硬做多硬，不硬求）。</p>
+      <ul>
+        <li><b>督促 v1</b>：按 Phase 0 结论选强度 —— 本地通知 / 日历提醒 / 代理提醒（拿到权限才上）</li>
+        <li><b>统计</b>：打卡周 / 月完成率、连续 streak、错题记录简版</li>
+        <li><b>稳固</b>：SQLite 每日备份到宿主目录、日志、简单健康检查</li>
+        <li><b>迭代</b>：按 2 周真实使用反馈修体验</li>
+      </ul>
+      <div class="gate"><b>✓ 出口门</b> 连续 2 周真实复习在用 + 督促生效</div>
+    </article>
+
+    <article class="phase" style="--pc:var(--c-p3);--pcbg:var(--c-p3-bg)">
+      <div class="phase-head">
+        <span class="phase-id">PHASE 3</span>
+        <h3>题库扩容 · 数一 + 408</h3>
+        <span class="when"><b>2027-04-12 → 2027-06-30</b> · 11 周 · 约 80h</span>
+      </div>
+      <p class="goal"><b>目标：</b>公式与图形题入库，四科题库齐活。</p>
+      <ul>
+        <li><b>按 Phase 0 管线执行</b>：数一 / 408 → 文本层直抽 / OCR / 多模态识别公式 → 半自动校验</li>
+        <li><b>组织</b>：知识点标签、章节归类、题型分类</li>
+        <li><b>质量门禁</b>：抽检准确率 ≥ 95%；导入脚本幂等、可重跑</li>
+      </ul>
+      <div class="gate"><b>✓ 出口门</b> 四科题库可刷，抽样准确率达标</div>
+    </article>
+
+    <article class="phase" style="--pc:var(--c-p4);--pcbg:var(--c-p4-bg)">
+      <div class="phase-head">
+        <span class="phase-id">PHASE 4</span>
+        <h3>P1 增强 · 按需</h3>
+        <span class="when"><b>2027-07-01 → 2027-08-31</b> · 9 周 · 约 75h（按需）</span>
+      </div>
+      <p class="goal"><b>目标：</b>补齐 P1 增强项，只做「暑期真的会用」的；做几项算几项。</p>
+      <ul>
+        <li>艾宾浩斯复习（单词 + 错题）</li>
+        <li>番茄钟 + 专注统计</li>
+        <li>错题本（分类 + 拍照）</li>
+        <li>薄弱知识点热力图</li>
+        <li>周末模考 + 分数趋势</li>
+        <li>桌面卡片（Form Kit）、到点通知增强</li>
+      </ul>
+      <p class="hint">暑期复习是主线：开发只排周末。8/31 到点就停。</p>
+      <div class="gate"><b>✓ 出口门</b> 8/31 功能冻结，之后只修 bug</div>
+    </article>
+
+    <article class="phase" style="--pc:var(--c-p5);--pcbg:var(--c-p5-bg)">
+      <div class="phase-head">
+        <span class="phase-id">PHASE 5</span>
+        <h3>冲刺期 · 功能冻结</h3>
+        <span class="when"><b>2027-09-01 → 2027-12-19</b> · 16 周 · 约 15h</span>
+      </div>
+      <p class="goal"><b>目标：</b>不打扰复习，只保稳定、跟考试节点。</p>
+      <ul>
+        <li><b>9 月</b>：读官方《2028 年全国硕士研究生招生工作管理规定》（约 9 月发布），确认报名 / 确认 / 准考证 / 初试节点</li>
+        <li><b>10 月</b>：报名期（参照 2027 考研 10/15–10/24），把节点配进 App 日程提醒</li>
+        <li><b>11 月</b>：网上确认；稳定性巡检（备份、证书到期）</li>
+        <li><b>12 月</b>：考前倒计时 + 考场用品清单小页</li>
+      </ul>
+      <div class="gate"><b>✓ 出口门</b> 零事故跑到考试日 2027-12-18/19（预估）</div>
+    </article>
+  </div>
+</section>
+
+<!-- ======================= MILESTONES ======================= -->
+<section id="milestones">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kick">04</span>
+      <h2>里程碑</h2>
+      <p>八个可验收的检查点。时间都是目标日，允许 ±1 周滑移。</p>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th style="width:56px">编号</th><th class="num" style="width:150px">目标日期</th><th style="width:150px">代号</th><th>验收内容</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>M0</b></td><td class="mono">2027-01-10</td><td>定案</td><td>三份带证据的结论：题库管线 / 督促强度 / 网络方案</td></tr>
+          <tr><td><b>M1</b></td><td class="mono">2027-01-17</td><td>环境与接入</td><td>真机装上空壳 + 家服容器可访问 + <code>/kaoyan</code> 反代通</td></tr>
+          <tr><td><b>M2</b></td><td class="mono">2027-03-07</td><td>MVP 闭环</td><td>真机连续 7 天自用：今日任务 + 打卡 + 看板 + 倒计时</td></tr>
+          <tr><td><b>M3</b></td><td class="mono">2027-04-11</td><td>自用稳定</td><td>连续 2 周真实复习在用 + 督促按结论生效</td></tr>
+          <tr><td><b>M4</b></td><td class="mono">2027-06-30</td><td>题库全</td><td>数一 + 408 入库，抽检准确率 ≥ 95%，四科可刷</td></tr>
+          <tr><td><b>M5</b></td><td class="mono">2027-08-31</td><td>功能冻结</td><td>P1 增强收官，此后只修 bug</td></tr>
+          <tr><td><b>M6</b></td><td class="mono">2027-10 中旬*</td><td>报名</td><td>报名期内完成网上报名并配好 App 日程提醒（* 待官方公布）</td></tr>
+          <tr><td><b>M7</b></td><td class="mono">2027-12-18/19*</td><td>初试</td><td>走完准考证 → 初试全流程（* 预估，官方 9 月公布）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= CRITICAL PATH ======================= -->
+<section id="path">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kick">05</span>
+      <h2>关键路径与依赖</h2>
+      <p>红色节点在关键路径上，任何一环延期都直接推迟「四科可刷」。</p>
+    </div>
+    <div class="two-chains">
+      <div class="chain">
+        <span class="node key">PDF 样本</span><span class="arrow">→</span>
+        <span class="node key">管线定案</span><span class="arrow">→</span>
+        <span class="node key">题库 v1（单词 / 政治）</span><span class="arrow">→</span>
+        <span class="node key">P0 闭环</span><span class="arrow">→</span>
+        <span class="node key">题库扩容（数一 / 408）</span><span class="arrow">→</span>
+        <span class="node key">四科可刷</span>
+      </div>
+      <div class="chain">
+        <span class="node">DevEco 环境 / 签名</span><span class="arrow">→</span>
+        <span class="node">空壳真机</span><span class="arrow">→</span>
+        <span class="node">鸿蒙端框架</span><span class="arrow">→</span>
+        <span class="node">P0 闭环</span>
+      </div>
+      <div class="chain">
+        <span class="node">代理提醒实验</span><span class="arrow">→</span>
+        <span class="node">督促强度结论</span><span class="arrow">→</span>
+        <span class="node">督促 v1 / 日历兜底</span>
+      </div>
+    </div>
+    <p class="chain-note">阻塞判定：若 2027-01-10 前样本仍没到位 → 先只做无公式科，数一 / 408 顺延；若代理提醒拿不到 → 督促封顶为「打开 App + 日历提醒」，不阻塞任何其他节点。</p>
+  </div>
+</section>
+
+<!-- ======================= EFFORT ======================= -->
+<section id="effort">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kick">06</span>
+      <h2>工时与投入</h2>
+      <p>粗估 ±40%，已含 buffer。按每周 5–8h 业余投入算，MVP 大约 4.5 个月做完。</p>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th style="width:64px">阶段</th><th>内容</th><th class="num" style="width:120px">周期</th><th class="num" style="width:120px">预估工时</th><th style="width:110px">定位</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b style="color:var(--c-p0)">P0</b></td><td>探针与定案</td><td class="num">3 周</td><td class="num">15–20h</td><td><span class="chip hi">必须</span></td></tr>
+          <tr><td><b style="color:var(--c-p1)">P1</b></td><td>后端 + 鸿蒙骨架 + P0 闭环</td><td class="num">8 周</td><td class="num">55–70h</td><td><span class="chip hi">必须</span></td></tr>
+          <tr><td><b style="color:var(--c-p2)">P2</b></td><td>自用打磨 + 督促 v1</td><td class="num">5 周</td><td class="num">25–35h</td><td><span class="chip hi">必须</span></td></tr>
+          <tr><td><b style="color:var(--c-p3)">P3</b></td><td>题库扩容（数一 + 408）</td><td class="num">11 周</td><td class="num">60–100h</td><td><span class="chip mid">可延后</span></td></tr>
+          <tr><td><b style="color:var(--c-p4)">P4</b></td><td>P1 增强（按需）</td><td class="num">9 周</td><td class="num">60–90h</td><td><span class="chip lo">可选</span></td></tr>
+          <tr><td><b style="color:var(--c-p5)">P5</b></td><td>冲刺冻结（维护）</td><td class="num">16 周</td><td class="num">10–20h</td><td><span class="chip">维护</span></td></tr>
+          <tr><td colspan="3" style="text-align:right"><b>合计 · 其中 MVP（P0–P2）约 95–125h</b></td><td class="num"><b>225–335h</b></td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="dec-note">如果每周只能投 3h：建议只做到 P2 就停（MVP+），P3 改成每周 1 小时慢速推进，P4 直接砍掉。宁可少做，不能拖累复习。</p>
+  </div>
+</section>
+
+<!-- ======================= RISKS ======================= -->
+<section id="risks">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kick">07</span>
+      <h2>风险与兜底</h2>
+      <p>每条风险都给一个「触发条件 + 应对」，到点看数据说话。</p>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th style="width:180px">风险</th><th style="width:82px">影响</th><th>应对 / 兜底</th><th class="num" style="width:112px">检查点</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>R1 · PDF 拿不到 / 质量差</b><br><span style="color:var(--muted)">扫描件、公式多、缺答案</span></td>
+            <td><span class="chip hi">高</span></td>
+            <td>先上无公式科（英一单词 / 政治）；样本一到立刻体检；多模态模型 + 人工校验；最差保底用现成题库软件，App 只做计划 + 打卡</td>
+            <td class="mono">2027-01-10</td>
+          </tr>
+          <tr>
+            <td><b>R2 · 代理提醒权限拿不到</b></td>
+            <td><span class="chip mid">中</span></td>
+            <td>日历提醒兜底（Calendar Kit 写系统日历）；接受「打开 App 看到今日计划」；督促强度降级，不做硬仗</td>
+            <td class="mono">2027-01-10</td>
+          </tr>
+          <tr>
+            <td><b>R3 · DevEco 环境 / 签名踩坑</b><br><span style="color:var(--muted)">实名、证书、UDID</span></td>
+            <td><span class="chip mid">中</span></td>
+            <td>Phase 0 先验最小 Demo；模拟器开发 + 真机后补；1 年重签写进年度日历提醒</td>
+            <td class="mono">2027-01-17</td>
+          </tr>
+          <tr>
+            <td><b>R4 · 业余时间被挤压</b><br><span style="color:var(--muted)">工作忙、复习紧</span></td>
+            <td><span class="chip hi">高</span></td>
+            <td>每周固定一个开发时段；阶段间留 buffer；砍 P4 不砍 P0 / P1</td>
+            <td class="mono">全程</td>
+          </tr>
+          <tr>
+            <td><b>R5 · 公式识别出错 / 幻觉</b></td>
+            <td><span class="chip hi">高</span></td>
+            <td>准确率门禁（抽检 ≥ 95%）；优先有文本层的书；识别结果人工复核后再灌库</td>
+            <td class="mono">2027-06-30</td>
+          </tr>
+          <tr>
+            <td><b>R6 · 范围膨胀</b></td>
+            <td><span class="chip mid">中</span></td>
+            <td>P1 增强过「本月用得上」门槛；9/1 硬冻结，新增一律进下一年清单</td>
+            <td class="mono">2027-08-31</td>
+          </tr>
+          <tr>
+            <td><b>R7 · 家服 / 隧道不可用</b></td>
+            <td><span class="chip lo">低</span></td>
+            <td>SQLite 每日备份；沿用既有隧道运维经验；可选 App 端本地缓存续命</td>
+            <td class="mono">全程</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= DECISIONS ======================= -->
+<section id="decisions">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kick">08</span>
+      <h2>待拍板</h2>
+      <p>六项，每项都有默认建议。不回复 = 按默认走；不同意直接点名改。</p>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th style="width:40px">#</th><th style="width:150px">事项</th><th>默认 / 建议</th><th style="width:200px">影响面</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1</td><td><b>目标场次</b></td><td>按 2027 年 12 月初试（正式名称：2028 年全国硕士研究生招生考试）排倒计时与全盘节点</td><td>整个排程的基准日</td></tr>
+          <tr><td>2</td><td><b>每周投入</b></td><td>按 5–8h 排；可上调 / 下调，排程随投入等比压缩或拉长</td><td>阶段周期、是否留 P4</td></tr>
+          <tr><td>3</td><td><b>PDF 样本</b></td><td>数一 660 三本 + 408 王道 26 四本已体检（12-21：均纯扫描件）；英语 / 政治样本待补</td><td>P0 结论、P3 是否按时开工</td></tr>
+          <tr><td>4</td><td><b>督促强度</b></td><td>先按「打开 App + 本地 / 日历提醒」设计；代理提醒能申请到就上，天花板以实验为准</td><td>P0 实验重点、P2 / P4 范围</td></tr>
+          <tr><td>5</td><td><b>网络方案</b></td><td>云服 nginx 子路径 <code>/kaoyan</code> 反代 + 现有鉴权（复用，零新装）；Tailscale 作备选</td><td>P1 部署方式</td></tr>
+          <tr><td>6</td><td><b>功能冻结日</b></td><td>2027-09-01 起只修 bug，不加新功能</td><td>P4 / P5 边界</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="dec-note">另：自动签名调试包 1 年到期重签——默认接受，已写进 P5 巡检项。</p>
+  </div>
+</section>
+
+<!-- ======================= NOW ======================= -->
+<section id="now">
+  <div class="wrap">
+    <div class="callout">
+      <h3>本周就能启动的 3 件事</h3>
+      <p>不用等任何决策，这几件现在就能做。</p>
+      <ol>
+        <li><b>丢 1–2 本代表性 PDF</b> —— 哪怕先拍几页：目录 / 有公式的内页 / 图表页，我先跑体检探针。</li>
+        <li><b>告诉我三个环境事实</b> —— 手机型号 + 鸿蒙版本、DevEco Studio 装了没、有没有实名开发者账号。</li>
+        <li><b>对「待拍板」六项回一句</b> —— 「按默认」或者点名改哪条。</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>StudyPath · 考研备考 App · 项目排程 v1（草案）· 2026-12-21</span>
+    <span>依据：kaoyan-app《交接文档》· 每次拍板后更新版本号</span>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var exam = new Date('2027-12-18T08:30:00+08:00');
+  var now = new Date();
+  var days = Math.ceil((exam - now) / 86400000);
+  if (isFinite(days) && days > 0) {
+    var el = document.getElementById('cd-days');
+    if (el) el.textContent = days;
+  }
+})();
+</script>
+
+</body>
+</html>
