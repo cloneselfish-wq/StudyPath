@@ -34,7 +34,7 @@ StudyPath 是一个面向考研复习的**自托管**刷题与背诵工具：
 | 🔤 英语单词 | 看英文想中文，翻面看释义；认识 / 模糊 / 不认识（间隔复习 box 1→6，1/2/4/7/15/30 天）；**先背百词斩核心词汇，背完后自动接上百词斩完整考纲里剩下的词**；不做基础词剔除 |
 | 📱 词表采集 | `tools/phone_vocab_capture.py`：用 hdc 自动截屏 + 滑动手机里的百词斩「单词列表」，PaddleOCR 识别单词与「已熟识/逾期」状态；分别滚一遍核心词汇与完整考纲词汇，`tools/import_bcz_words.py` 取并集写库 |
 | ✍️ 作文模板句 | 每周一组模板句（8 句），支持「默写」与「背诵」两种模式，可切换上周/下周，按 ISO 周轮换 |
-| 🏛️ 政治 | 每日知识点 + 背诵卡片（时政 / 大题模板 / 选必背 / 答题魔板，可按来源筛选、关键词搜索、逐张前后翻阅）；预留选择题题库扩展 |
+| 🏛️ 政治 | 每日知识点 + 背诵卡片（大题模板 / 选必背 / 答题魔板，可按来源筛选、关键词搜索、逐张前后翻阅）；预留选择题题库扩展 |
 | 📊 学习概览 | 首页统计已做/错题/收藏、今日任务（单词到期数与核心词总量）、接下来做这些 |
 | ⚙️ 设置 | 登录页/设置页可修改后端地址、测试连接、退出登录 |
 
@@ -224,7 +224,7 @@ python tools/import_bcz_words.py --core .tmp/bcz_core.json --all .tmp/bcz_all.js
 若要把自己的政治扫描资料转成 App 背诵卡片：
 
 1. `tools/politics_ocr.py --pdf <扫描PDF> --tag <标签>`：用 PaddleOCR 对纯扫描 PDF 做行级 OCR（可断点续跑，产物写到 `.tmp/politics_work/<tag>/`）；
-2. `tools/politics_cards.py --work .tmp/politics_work --out .tmp/politics_cards.json`：按书结构抽取卡片（标题 / 正文 / 分类 / 来源 / 页码）并轻清洗；
+2. `tools/politics_cards.py --work .tmp/politics_work --out .tmp/politics_cards.json`：按书结构抽取卡片（标题 / 正文 / 分类 / 来源 / 页码）并轻清洗；**默认剔除时政类卡片**（时政每年都换，旧版对下一年考研无意义；如需保留加 `--include-shizheng`）；
 3. `tools/import_politics_cards.py --json .tmp/politics_cards.json --db data/studypath.db`：全量替换写入 `politics_cards` 表（单事务，不动其它表）。
 
 卡片正文是 OCR 整理结果，可能仍有少量错字；扫描 PDF、OCR 产物与卡片 JSON 均不提交仓库。

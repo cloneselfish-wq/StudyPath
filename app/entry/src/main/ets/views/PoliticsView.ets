@@ -436,7 +436,7 @@ export struct PoliticsView {
               .borderRadius(16)
             }.width('100%')
 
-            Text('2028 考研 · 2027 版资料整理：时政 / 大题模板 / 选必背 / 答题魔板')
+            Text('2028 考研 · 背诵卡片：大题模板 / 选必背 / 答题魔板（时政考前另换新版）')
               .fontSize(13).fontColor(C_SUB).margin({ top: 6, bottom: 18 })
 
             if (this.mode === 'daily') {

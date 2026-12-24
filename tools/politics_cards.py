@@ -4,9 +4,10 @@
 组装成卡片（标题 / 正文 / 出处 / 分类 / 顺序）。
 
 数据来源（.tmp/politics_work/<tag>/pages）：
-  - shizheng  → 《2027 考研时政总结（2026.1—11）》 41 条时政（类别：时政）
+  - （默认剔除）shizheng → 《2027 考研时政总结（2026.1—11）》 41 条时政
+    ——时政每年都换，旧版对下一年考研无参考价值；加 --include-shizheng 才输出
   - lujie     → 腿姐《时政 7 页纸 + 大题 9 页纸 + 最小范围背诵》
-                   * 时政 7 页纸 60 条            （类别：时政）
+                   * （默认剔除）时政 7 页纸 60 条（类别：时政）
                    * 大题 9 页纸（34/35/36/37/38 题模板）（类别：大题模板）
                    * 最小范围背诵（选必背 6 个板块） （类别：选必背）
   - mipeng16  → 米神魔笛背诵 16 题 16 张卡（类别：大题模板）
@@ -357,19 +358,25 @@ def main():
     ap.add_argument("--work", default=".tmp/politics_work")
     ap.add_argument("--out", default=".tmp/politics_cards.json")
     ap.add_argument("--show", type=int, default=0, help="打印前 N 张卡片预览")
+    ap.add_argument("--include-shizheng", action="store_true",
+                    help="连时政卡片一起输出（默认剔除：时政每年换，旧版对下一年考研无意义）")
     args = ap.parse_args()
 
     all_cards = []
     sz, ns = extract_shizheng(args.work)
-    all_cards += sz
     lj, (n7, n9, nmin) = extract_lujie(args.work)
-    all_cards += lj
     mp, (n16, nm) = extract_mipeng16(args.work)
-    all_cards += mp
 
-    print("[cards] shizheng=%d (expect 41)" % len(sz))
-    print("[cards] lujie 7p=%d 9p=%d min=%d" % (len(lj) - n9 - nmin, n9, nmin))
+    print("[cards] shizheng=%d (expect 41, 默认不入库)" % len(sz))
+    print("[cards] lujie 7p=%d (默认不入库) 9p=%d min=%d" % (len(lj) - n9 - nmin, n9, nmin))
     print("[cards] mipeng16=%d moban=%d" % (n16, nm))
+    # 时政（shizheng 总结 + 腿姐时政 7 页纸）依赖当年时政热点，2027 版对 2028 考研无效 → 默认剔除
+    exclude_sources = set() if args.include_shizheng else {"shizheng", "lujie_7p"}
+    all_cards = [c for c in all_cards if c["source_id"] not in exclude_sources]
+    if "shizheng" not in exclude_sources:
+        all_cards = sz + lj + mp
+    else:
+        all_cards = [c for c in (lj + mp) if c["source_id"] not in exclude_sources]
     n0 = len(all_cards)
     all_cards = [c for c in all_cards if len(c["content"].strip()) >= 4]
     print("[cards] dropped empty/too-short:", n0 - len(all_cards))
