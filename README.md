@@ -50,7 +50,7 @@ StudyPath 是一个面向考研复习的**自托管**刷题与背诵工具：
 | `words.bcz_all` | `1` = 在百词斩「完整考纲词汇」列表里 |
 | `words.bcz_status` | 百词斩里的状态：`learning`（学习中，2026-12 新版界面显示「下次复习:N天后」）、`known`（已熟识/已斩）、`overdue`（已逾期N天）、`new`（未学习，新版界面右侧为空），可能为空 |
 | `words.rank` | 列表内顺序（核心词按核心词表顺序，其余按完整考纲顺序，越小越优先） |
-| `words.meaning` / `meaning_short` | 中文释义，来自大纲词表底库；百词斩新增而底库没有的词先留空 |
+| `words.meaning` / `meaning_short` | 中文释义，来自大纲词表底库；百词斩词表里有、底库没有的词用有道公开词典接口补齐（当前并集 5134 词全部有释义） |
 
 `/api/words/queue` 的选取顺序：
 
@@ -188,11 +188,11 @@ export DEVECO_SDK_HOME="$D/sdk"
 ```bash
 # 第 1 遍：手机打开百词斩【核心词汇】的单词列表（筛选选「全部」），保持亮屏
 .venv-paddle/Scripts/python.exe -X utf8 tools/phone_vocab_capture.py \
-  --tag core --out .tmp/bcz_core.json --swipe-dist 1400 --wait 0.8 --max-screens 400
+  --tag core --out .tmp/bcz_core.json --swipe-dist 1050 --wait 0.5 --max-screens 500
 
 # 第 2 遍：手机切到【完整考纲/全部词汇】的单词列表，保持亮屏
 .venv-paddle/Scripts/python.exe -X utf8 tools/phone_vocab_capture.py \
-  --tag all --out .tmp/bcz_all.json --swipe-dist 1400 --wait 0.8 --max-screens 600
+  --tag all --out .tmp/bcz_all.json --swipe-dist 1050 --wait 0.5 --max-screens 1000
 
 # 合并两遍并集入库（先试跑可加 --dry-run 不改库）
 python tools/import_bcz_words.py --core .tmp/bcz_core.json --all .tmp/bcz_all.json --db data/studypath.db
@@ -201,8 +201,9 @@ python tools/import_bcz_words.py --core .tmp/bcz_core.json --all .tmp/bcz_all.js
 .venv-paddle/Scripts/python.exe -X utf8 tools/phone_vocab_capture.py --from-img shot.jpg --out .tmp/one.json
 ```
 
-- 采集脚本会识别页头「共N词」，输出 `list_count`、`tag`、`words`（单词 + `known/overdue/learning/new` 状态；新版百词斩把已学词显示为「下次复习:N天后」，识别为 `learning`，未学习行右侧为空）、`unresolved`、`screens_detail`；脚本用 `data/studypath.db` 的 `words` 表做拼写校验，自动修掉被悬浮气泡遮挡的短前缀碎片。
-- `import_bcz_words.py` 会校验采集数与页头词数（差超过 2% 默认拒绝写库，确认后可加 `--allow-incomplete`），把 `is_core`（是否核心词）、`bcz_all`（是否完整考纲词）、`bcz_status`、`rank`（核心词按核心表顺序、其余按完整考纲顺序）写入 `words`；未出现在大纲底库的新词会以空释义新增并列出；`known` 词默认写入已掌握进度（`--no-mark-known` 可关闭）。
+- 采集脚本会识别页头「共N词」，输出 `list_count`、`tag`、`words`（单词 + `known/overdue/learning/new` 状态；新版百词斩把已学词显示为「下次复习:N天后」，识别为 `learning`，未学习行右侧为空）、`unresolved`、`screens_detail`；脚本只用 `data/studypath.db` 的 `words` 表做提示（`unresolved` 列出不在底库的词供人工复核），**不自动改写/丢弃单词**——实测底库缺很多派生词，按编辑距离“纠错”会改错（recognize→recognise），自动丢短词还会误删 `bun`/`arc` 这类真词。
+- 2026-12 新版百词斩列表实测：每屏 10 行、底部悬浮工具条遮住第 9 行（脚本跳过 y∈[0.86H, 0.95H]），`uinput` 惯性约 1.45×，采集步长用 `--swipe-dist 1050`（实际滚 ~6.5 行）才能保证被遮行在下一屏露出；步长 1600 时每屏滚 ~10 行会漏 579 词。
+- `import_bcz_words.py` 会校验采集数与页头词数（差超过 2% 默认拒绝写库，确认后可加 `--allow-incomplete`），把 `is_core`（是否核心词）、`bcz_all`（是否完整考纲词）、`bcz_status`、`rank`（核心词按核心表顺序、其余按完整考纲顺序）写入 `words`；未出现在大纲底库的新词会以空释义新增并列出（可再用有道 `dict.youdao.com/suggest` 补齐释义）；`known` 词默认写入已掌握进度（`--no-mark-known` 可关闭）。
 - 其它词表导入：`tools/import_words.py` 可单独把 json 词表导入已有 `words` 表（`is_core` 依据词频阈值）。
 
 ### OCR 题库管线（可选）
