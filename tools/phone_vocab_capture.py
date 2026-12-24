@@ -57,9 +57,15 @@ STATUS_MAP = [
     ("逾期", "overdue"),
 ]
 
+# 百词斩 2026-12 新版界面：学习中/已学词右侧显示「下次复习:N天后」（可能带尾随 >）
+REVIEW_RE = re.compile(r"(?:下次|下|次)?\s*复\s*习?\s*[:：]?\s*(\d+)\s*天\s*后")
+
 
 def norm_status(text):
     t = (text or "").strip()
+    m = REVIEW_RE.search(t)
+    if m:
+        return "learning", t
     for kw, code in STATUS_MAP:
         if kw in t:
             return code, t
@@ -94,7 +100,6 @@ def snapshot(hdc, serial, local_path, retries=3):
         if os.path.exists(local_path):
             os.remove(local_path)
         hdc_run(hdc, serial, ["shell", "rm -f %s" % REMOTE_SNAP])
-        hdc_run(hdc, serial, ["shell", "power-shell wakeup"])
         code, out = hdc_run(hdc, serial, ["shell", "snapshot_display -f %s" % REMOTE_SNAP])
         code2, out2 = hdc_run(hdc, serial, ["file", "recv", REMOTE_SNAP, local_path])
         if os.path.exists(local_path) and os.path.getsize(local_path) > 20000:
@@ -105,11 +110,12 @@ def snapshot(hdc, serial, local_path, retries=3):
 
 
 def swipe_up(hdc, serial, x, y1, y2, speed=1200):
-    # OpenHarmony uitest 手势：滑动速度单位 px/s
+    # 优先 uinput 触摸拖拽（~1.4s）；uitest swipe 要 ~2.4s，长列表采集时慢一倍
+    code, out = hdc_run(hdc, serial, ["shell", "uinput -T -g %d %d %d %d 500 1100" % (x, y1, x, y2)])
+    if code == 0 and "invalid" not in out.lower() and "error" not in out.lower() and "fail" not in out.lower():
+        return out
+    # 备选：OpenHarmony uitest 手势（滑动速度单位 px/s）
     code, out = hdc_run(hdc, serial, ["shell", "uitest uiInput swipe %d %d %d %d %d" % (x, y1, x, y2, speed)])
-    if code != 0 or "fail" in out.lower() or "error" in out.lower():
-        # 备选：uinput 触摸屏手势（-m move, -u up）
-        hdc_run(hdc, serial, ["shell", "uinput -T -m %d %d %d %d 600 -u %d %d" % (x, y1, x, y2, x, y2)])
     return out
 
 
@@ -158,6 +164,10 @@ def parse_screen(rows, W, H):
     words = []
     statuses = []
     meta = {"list_count": None}
+    # 新版百词斩底部悬浮工具条（速听/速刷/单词选义/拼写/听写）是不透明气泡，
+    # 落在该带的文字都是被遮住的残片（如 ig / th / in / 卜次复习:10天后），
+    # 一律丢弃；同一行会在下一屏滑到上方后完整出现。
+    tb_top, tb_bot = 0.86 * H, 0.95 * H
     for y, x0, x1, h, s, t in rows:
         if not t:
             continue
@@ -166,6 +176,8 @@ def parse_screen(rows, W, H):
             m = COUNT_RE.search(t) or COUNT_RE2.match(t)
             if m:
                 meta["list_count"] = int(m.group(1))
+        if tb_top <= y <= tb_bot:
+            continue
         # 右侧中文状态
         if x0 > 0.50 * W and y > 0.14 * H and s >= 0.5:
             code, raw = norm_status(t)
@@ -213,14 +225,19 @@ def load_vocab(db_path):
 
 
 def resolve_words(entries, vocab):
-    """用词表校验：丢弃被气泡挡住的短前缀碎片，给出疑似错识别建议。
+    """用 NETEM 底库做提示，不清洗/不改写识别结果。
+
+    注意：NETEM 底库只有 5530 条，缺很多百词斩里的派生词/美式拼写
+    （conventional / attendance / recognize ...），之前按编辑距离自动
+    “纠正”会把 recognize→recognise、abort→about、tactics→tactic 改错；
+    现在只在 unresolved 里列出不在底库的词供人工复核，单词原样保留。
+    不自动丢弃短词：bun / arc 这类 3 字母真词会因有更长同前缀词（bunch /
+    architect）被误删（2026-12-24 all 采集实测丢过 2 个真词），所以只提示不删除，
+    多余碎片靠「总数 vs 页头共N词」对账后人工剔除。
 
     entries: [{"word","status",...}] 按采集顺序
     返回: (clean, unresolved, notes)
     """
-    seen_lower = {}
-    for e in entries:
-        seen_lower.setdefault(e["word"].lower(), e)
     clean, unresolved, notes = [], [], []
     for e in entries:
         w = e["word"]
@@ -228,25 +245,6 @@ def resolve_words(entries, vocab):
         if not vocab or wl in vocab:
             clean.append(e)
             continue
-        # 短碎片：被同一批采集到的更长单词以它为前缀 → 说明是遮挡/截断，丢掉
-        longer = [x for x in seen_lower if x != wl and x.startswith(wl) and x in vocab]
-        if len(wl) <= 4 and longer:
-            notes.append("drop partial %r -> %r" % (w, longer[:4]))
-            continue
-        # 编辑距离 <=1 的唯一候选（仅长度 >=4 才自动修）
-        if len(wl) >= 4:
-            cands = [v for v in vocab if abs(len(v) - len(wl)) <= 1 and edit1(wl, v)]
-            if len(cands) == 1:
-                notes.append("fix %r -> %r" % (w, cands[0]))
-                e2 = dict(e)
-                e2["word"] = cands[0]
-                e2["fixed_from"] = w
-                clean.append(e2)
-                continue
-            if cands:
-                unresolved.append({"word": w, "status": e.get("status", ""), "suggest": cands[:6]})
-                clean.append(e)
-                continue
         unresolved.append({"word": w, "status": e.get("status", ""), "suggest": []})
         clean.append(e)
     return clean, unresolved, notes
@@ -322,6 +320,8 @@ def main():
         if not ids and not serial:
             raise SystemExit("hdc list targets 为空：请确认手机已插线并打开 USB 调试")
         print("[cap] device:", serial or ids, flush=True)
+        hdc_run(hdc, serial, ["shell", "power-shell wakeup"])
+        hdc_run(hdc, serial, ["shell", "power-shell timeout -o 3600000"])
 
         seen = set()
         list_count = None

@@ -5,7 +5,8 @@
   - 词库范围 = 百词斩核心词汇 ∪ 百词斩完整考纲词汇；
   - words.is_core = 1  表示在「核心词汇」列表中（优先背，队列排最前）；
   - words.bcz_all = 1  表示在「完整考纲词汇」列表中（核心背完后接着背剩下的）；
-  - words.bcz_status   记录百词斩里的状态（known/learning/overdue/new，可能为空）；
+  - words.bcz_status   记录百词斩里的状态（learning=学习中，新版显示「下次复习:N天后」；
+                       known=已熟识/已斩；overdue=逾期；空=未学习）；
   - words.rank         核心词按核心词表顺序，其余词按完整考纲词表顺序；
   - 已熟识(known)的词：给默认用户写入 word_progress（box=6、到期日 2099-12-31），
     相当于“已掌握”，不再作为新词出现在日常队列（可用 --no-mark-known 关闭）。

@@ -48,7 +48,7 @@ StudyPath 是一个面向考研复习的**自托管**刷题与背诵工具：
 |---|---|
 | `words.is_core` | `1` = 在百词斩「核心词汇」列表里，优先背；`0` = 其余考纲词 |
 | `words.bcz_all` | `1` = 在百词斩「完整考纲词汇」列表里 |
-| `words.bcz_status` | 百词斩里的状态：`known`（已熟识/已斩）、`learning`（学习中）、`overdue`（已逾期N天）、`new`（未学习），可能为空 |
+| `words.bcz_status` | 百词斩里的状态：`learning`（学习中，2026-12 新版界面显示「下次复习:N天后」）、`known`（已熟识/已斩）、`overdue`（已逾期N天）、`new`（未学习，新版界面右侧为空），可能为空 |
 | `words.rank` | 列表内顺序（核心词按核心词表顺序，其余按完整考纲顺序，越小越优先） |
 | `words.meaning` / `meaning_short` | 中文释义，来自大纲词表底库；百词斩新增而底库没有的词先留空 |
 
@@ -201,7 +201,7 @@ python tools/import_bcz_words.py --core .tmp/bcz_core.json --all .tmp/bcz_all.js
 .venv-paddle/Scripts/python.exe -X utf8 tools/phone_vocab_capture.py --from-img shot.jpg --out .tmp/one.json
 ```
 
-- 采集脚本会识别页头「共N词」，输出 `list_count`、`tag`、`words`（单词 + `known/overdue/learning/new` 状态）、`unresolved`、`screens_detail`；脚本用 `data/studypath.db` 的 `words` 表做拼写校验，自动修掉被悬浮气泡遮挡的短前缀碎片。
+- 采集脚本会识别页头「共N词」，输出 `list_count`、`tag`、`words`（单词 + `known/overdue/learning/new` 状态；新版百词斩把已学词显示为「下次复习:N天后」，识别为 `learning`，未学习行右侧为空）、`unresolved`、`screens_detail`；脚本用 `data/studypath.db` 的 `words` 表做拼写校验，自动修掉被悬浮气泡遮挡的短前缀碎片。
 - `import_bcz_words.py` 会校验采集数与页头词数（差超过 2% 默认拒绝写库，确认后可加 `--allow-incomplete`），把 `is_core`（是否核心词）、`bcz_all`（是否完整考纲词）、`bcz_status`、`rank`（核心词按核心表顺序、其余按完整考纲顺序）写入 `words`；未出现在大纲底库的新词会以空释义新增并列出；`known` 词默认写入已掌握进度（`--no-mark-known` 可关闭）。
 - 其它词表导入：`tools/import_words.py` 可单独把 json 词表导入已有 `words` 表（`is_core` 依据词频阈值）。
 
