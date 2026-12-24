@@ -3,6 +3,7 @@
 
 场景：百词斩「单词列表」不能导出，用 hdc 截屏 + PaddleOCR 把屏幕上的
 英文单词和右侧状态（已熟识 / 已逾期N天 / 学习中 / 未学习）逐屏读出来。
+会额外识别页头「共N词」，用于校验采集是否完整（--tag 区分不同的词书列表）。
 
 用法（必须用 .venv-paddle 的 python 运行，里面装了 paddleocr）:
   # 1) 离线解析单张截图（不连手机，测试用）
@@ -10,8 +11,11 @@
       --from-img .tmp/shot.jpg --out .tmp/bcz_words.json
 
   # 2) 真机自动滚动采集（先把手机解锁、打开百词斩「单词列表」页，保持亮屏）
+  #    两遍采集（核心词汇 / 完整考纲词汇）请分别用 --tag core / --tag all，见 README：
   .venv-paddle/Scripts/python.exe -X utf8 tools/phone_vocab_capture.py \
-      --out .tmp/bcz_words.json --max-screens 400 --swipe-dist 700 --wait 1.0
+      --tag core --out .tmp/bcz_core.json --max-screens 400 --swipe-dist 1400 --wait 0.8
+  .venv-paddle/Scripts/python.exe -X utf8 tools/phone_vocab_capture.py \
+      --tag all  --out .tmp/bcz_all.json  --max-screens 600 --swipe-dist 1400 --wait 0.8
 
 参数:
   --hdc PATH         hdc.exe 路径（默认取 HDC 环境变量或 DevEco 自带路径）
@@ -22,6 +26,7 @@
   --no-swipe         只采当前屏，不滑动
   --vocab DB_PATH    用 SQLite words 表做校验/纠错（默认 data/studypath.db，存在才用）
   --device gpu|cpu   推理设备（默认先 gpu:0 失败回退 cpu）
+  --tag NAME         本次采集的列表名（如 core=核心词汇 / all=完整考纲词汇），写入输出 JSON
 """
 import argparse
 import json
@@ -37,11 +42,15 @@ DEFAULT_HDC = r"Y:/DevEco/DevEco Studio/sdk/default/openharmony/toolchains/hdc.e
 REMOTE_SNAP = "/data/local/tmp/bcz_cap.jpeg"
 
 WORD_RE = re.compile(r"^[A-Za-z][A-Za-z'\- ]{1,30}$")
+COUNT_RE = re.compile(r"共\s*([0-9]{2,5})\s*词")
+COUNT_RE2 = re.compile(r"^\s*([0-9]{2,5})\s*词\s*$")
 UI_WORDS = {"abc", "ok", "wifi", "hd", "vol", "usb"}
 
 STATUS_MAP = [
     ("已熟识", "known"),
     ("熟识", "known"),
+    ("已斩", "known"),
+    ("已掌握", "known"),
     ("学习中", "learning"),
     ("未学习", "new"),
     ("已新", "new"),
@@ -145,12 +154,18 @@ def ocr_dets(ocr, img_path):
 
 
 def parse_screen(rows, W, H):
-    """从一屏 OCR 结果中提取 (单词, 状态) 列表；过滤顶部导航/底部气泡/中文状态。"""
+    """从一屏 OCR 结果中提取 (单词, 状态, 页头信息) 列表；过滤顶部导航/底部气泡/中文状态。"""
     words = []
     statuses = []
+    meta = {"list_count": None}
     for y, x0, x1, h, s, t in rows:
         if not t:
             continue
+        # 页头「共N词」（例如 共5063词 / 共2259词），用于校验采集完整性
+        if meta["list_count"] is None and y < 0.30 * H:
+            m = COUNT_RE.search(t) or COUNT_RE2.match(t)
+            if m:
+                meta["list_count"] = int(m.group(1))
         # 右侧中文状态
         if x0 > 0.50 * W and y > 0.14 * H and s >= 0.5:
             code, raw = norm_status(t)
@@ -182,7 +197,7 @@ def parse_screen(rows, W, H):
                 st = s0["code"]
         out.append({"word": w["word"], "status": st, "y": w["y"], "score": w["score"]})
     out.sort(key=lambda d: d["y"])
-    return out, statuses
+    return out, statuses, meta
 
 
 def load_vocab(db_path):
@@ -267,8 +282,9 @@ def main():
     ap.add_argument("--hdc", default=os.environ.get("HDC") or DEFAULT_HDC)
     ap.add_argument("--serial", default="")
     ap.add_argument("--from-img", default="")
+    ap.add_argument("--tag", default="", help="列表标签，如 core / all")
     ap.add_argument("--out", default=os.path.join(ROOT, ".tmp", "bcz_words.json"))
-    ap.add_argument("--work-dir", default=os.path.join(ROOT, ".tmp", "phone_cap"))
+    ap.add_argument("--work-dir", default="", help="截屏缓存目录（默认 .tmp/phone_cap/<tag>）")
     ap.add_argument("--swipe-dist", type=int, default=700)
     ap.add_argument("--wait", type=float, default=1.0)
     ap.add_argument("--max-screens", type=int, default=400)
@@ -278,6 +294,8 @@ def main():
     args = ap.parse_args()
 
     hdc = args.hdc if os.path.exists(args.hdc) else (shutil.which("hdc") or args.hdc)
+    if not args.work_dir:
+        args.work_dir = os.path.join(ROOT, ".tmp", "phone_cap", args.tag or "run")
     os.makedirs(args.work_dir, exist_ok=True)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     vocab = load_vocab(args.vocab)
@@ -290,9 +308,10 @@ def main():
         from PIL import Image
         W, H = Image.open(args.from_img).size
         dets = ocr_dets(ocr, args.from_img)
-        parsed, statuses = parse_screen(dets, W, H)
-        screens.append({"idx": 0, "t": time.strftime("%H:%M:%S"), "parsed": parsed, "n_dets": len(dets)})
-        print("[cap] from-img words=%d" % len(parsed), flush=True)
+        parsed, statuses, meta = parse_screen(dets, W, H)
+        screens.append({"idx": 0, "t": time.strftime("%H:%M:%S"), "parsed": parsed,
+                        "n_dets": len(dets), "list_count": meta["list_count"]})
+        print("[cap] from-img words=%d list_count=%s" % (len(parsed), meta["list_count"]), flush=True)
         for p in parsed:
             print("   %-22s %s" % (p["word"], p["status"]), flush=True)
     else:
@@ -305,6 +324,7 @@ def main():
         print("[cap] device:", serial or ids, flush=True)
 
         seen = set()
+        list_count = None
         dry_screens = 0
         extra_after_last = 0
         last_count = -1
@@ -319,13 +339,17 @@ def main():
             W, H = Image.open(img).size
             t0 = time.time()
             dets = ocr_dets(ocr, img)
-            parsed, _statuses = parse_screen(dets, W, H)
+            parsed, _statuses, meta = parse_screen(dets, W, H)
             new_words = [p["word"] for p in parsed if p["word"].lower() not in seen]
             for p in parsed:
                 seen.add(p["word"].lower())
-            screens.append({"idx": idx, "t": time.strftime("%H:%M:%S"), "parsed": parsed, "n_dets": len(dets)})
-            print("[cap] #%03d %dx%d words=%d new=%d total=%d ocr=%.1fs" % (
-                idx, W, H, len(parsed), len(new_words), len(seen), time.time() - t0), flush=True)
+            if meta["list_count"]:
+                list_count = meta["list_count"]
+            screens.append({"idx": idx, "t": time.strftime("%H:%M:%S"), "parsed": parsed,
+                            "n_dets": len(dets), "list_count": meta["list_count"]})
+            print("[cap] #%03d %dx%d words=%d new=%d total=%d/%s ocr=%.1fs" % (
+                idx, W, H, len(parsed), len(new_words), len(seen),
+                list_count if list_count else "?", time.time() - t0), flush=True)
 
             if args.no_swipe:
                 break
@@ -364,8 +388,15 @@ def main():
     entries = [merged[k] for k in order]
     clean, unresolved, notes = resolve_words(entries, vocab)
 
+    list_count = None
+    for sc in screens:
+        if sc.get("list_count"):
+            list_count = sc["list_count"]
+            break
     out = {
         "captured_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "tag": args.tag,
+        "list_count": list_count,
         "screens": len(screens),
         "raw_count": len(entries),
         "count": len(clean),
@@ -376,10 +407,14 @@ def main():
     }
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
-    print("[cap] saved %s words=%d raw=%d unresolved=%d notes=%d screens=%d" % (
-        args.out, out["count"], out["raw_count"], len(unresolved), len(notes), len(screens)), flush=True)
+    print("[cap] saved %s tag=%s words=%d/%s raw=%d unresolved=%d notes=%d screens=%d" % (
+        args.out, args.tag or "-", out["count"], list_count or "?", out["raw_count"],
+        len(unresolved), len(notes), len(screens)), flush=True)
     from collections import Counter
     print("[cap] status:", dict(Counter(w["status"] or "?" for w in out["words"])), flush=True)
+    if list_count and abs(out["count"] - list_count) > max(3, int(list_count * 0.02)):
+        print("[cap] ⚠️ 采集数(%d)与页头「共%d词」不一致，可能有漏词/重复或列表未到底，请检查后重跑本遍"
+              % (out["count"], list_count), flush=True)
     if unresolved:
         print("[cap] unresolved:", unresolved[:10], flush=True)
 

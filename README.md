@@ -21,7 +21,7 @@ StudyPath 是一个面向考研复习的**自托管**刷题与背诵工具：
 - **鸿蒙原生 App**：ArkTS + ArkUI，优先适配平板（横屏左侧导航 + 内容区），兼容手机；离线 KaTeX 渲染数学公式，支持查看扫描原页（双指缩放/拖动）。
 - **自托管后端**：FastAPI + SQLite，单机即可运行，也可通过 nginx 反代 / 隧道暴露为 HTTPS API。
 - **完整 OCR 工具链**：本地 `dots.ocr` 主引擎 + PaddleOCR 兜底/仲裁 + AI 复核 + 规则改稿 + 结构化语料与题库构建脚本（可选，用于把自己的扫描资料变成题库）。
-- **学习模块**：数学一 / 408 题库刷题、英语背单词（核心词优先 + 小学初中基础词过滤）、每周作文模板句默写/背诵、政治每日知识点。
+- **学习模块**：数学一 / 408 题库刷题、英语背单词（百词斩核心词汇优先，背完核心接完整考纲剩下的词）、每周作文模板句默写/背诵、政治每日知识点。
 
 > 本项目最初为单人备考自用而写，已做脱敏处理后开源，欢迎参考或改造为自己的复习系统。
 
@@ -31,27 +31,33 @@ StudyPath 是一个面向考研复习的**自托管**刷题与背诵工具：
 |---|---|
 | 📚 题库刷题 | 按书 → 章节 → 题目浏览；会了 / 模糊 / 错题 / 收藏；筛选待做、错题、收藏；660 填空/选择分类 |
 | 📝 题目详情 | 题干与答案解析分栏（解析默认遮罩）；KaTeX 数学公式渲染；一键查看扫描原页 |
-| 🔤 英语单词 | 看英文想中文，翻面看释义；认识 / 模糊 / 不认识（间隔复习 box 1→6，1/2/4/7/15/30 天）；核心词优先；**小学/初中基础词（`is_basic`）永久不进背诵队列** |
-| 📱 词表采集 | `tools/phone_vocab_capture.py`：用 hdc 自动截屏 + 滑动手机里的单词列表（如百词斩），PaddleOCR 识别单词与「已熟识/逾期」状态，供后续写入词库 |
+| 🔤 英语单词 | 看英文想中文，翻面看释义；认识 / 模糊 / 不认识（间隔复习 box 1→6，1/2/4/7/15/30 天）；**先背百词斩核心词汇，背完后自动接上百词斩完整考纲里剩下的词**；不做基础词剔除 |
+| 📱 词表采集 | `tools/phone_vocab_capture.py`：用 hdc 自动截屏 + 滑动手机里的百词斩「单词列表」，PaddleOCR 识别单词与「已熟识/逾期」状态；分别滚一遍核心词汇与完整考纲词汇，`tools/import_bcz_words.py` 取并集写库 |
 | ✍️ 作文模板句 | 每周一组模板句（8 句），支持「默写」与「背诵」两种模式，可切换上周/下周，按 ISO 周轮换 |
 | 🏛️ 政治知识点 | 首页每日一个知识点 + 往期列表；预留后续每日模拟题（单选/多选/大题模板）扩展 |
 | 📊 学习概览 | 首页统计已做/错题/收藏、今日任务（单词到期数与核心词总量）、接下来做这些 |
 | ⚙️ 设置 | 登录页/设置页可修改后端地址、测试连接、退出登录 |
 
-后端附带种子数据：考研英语大纲词表（5530 词，含词频与核心词标记）、小学/初中基础词表（2430 词，`words_basic.json`）、3 周作文模板句、政治知识点种子等，可按需替换。
+后端附带种子数据：考研英语大纲词表（5530 词，含词频与中文释义，作为释义底库）、3 周作文模板句、政治知识点种子等。实际背诵范围由百词斩采集结果决定（核心词汇 ∪ 完整考纲词汇）。
 
-## 词库与过滤规则
+## 词库与背词顺序
+
+词库范围 = 百词斩**核心词汇** ∪ 百词斩**完整考纲词汇**（两遍采集取并集，不再自己按词频/基础词做任何剔除）。
 
 | 字段 | 含义 |
 |---|---|
-| `words.is_core` | 核心词。默认 = 大纲词频 ≥ 40 且不在停用词表（约 2381 词）；可用后台 `/api/words/import` 或脚本改写成自己的核心词表（如百词斩某本词书） |
-| `words.is_basic` | 小学/初中基础词（`server/seeds/words_basic.json`，约 2430 词，合并小学大纲 441 + 中考词表 1904 + 人教版初中 1987 去重）。**`is_basic=1` 的词彻底不进入背单词队列（新词与复习都不出现），也不计入核心词统计**，避免核心词背完后又开始背 `apple`/`student` 这类基础词 |
-| `words.rank` | 词频顺序（越小越优先），用于非核心词排序 |
+| `words.is_core` | `1` = 在百词斩「核心词汇」列表里，优先背；`0` = 其余考纲词 |
+| `words.bcz_all` | `1` = 在百词斩「完整考纲词汇」列表里 |
+| `words.bcz_status` | 百词斩里的状态：`known`（已熟识/已斩）、`learning`（学习中）、`overdue`（已逾期N天）、`new`（未学习），可能为空 |
+| `words.rank` | 列表内顺序（核心词按核心词表顺序，其余按完整考纲顺序，越小越优先） |
+| `words.meaning` / `meaning_short` | 中文释义，来自大纲词表底库；百词斩新增而底库没有的词先留空 |
 
 `/api/words/queue` 的选取顺序：
 
-1. 到期复习词（`word_progress.box>0` 且到期，排除 `is_basic=1`）
-2. 新词（未学过的词，`is_basic=0`，`is_core DESC, rank ASC` 排序）
+1. 到期复习词（`word_progress.box>0` 且到期，且属于当前并集词库）
+2. 新词（未学过的词）：`is_core DESC, rank ASC` —— **先背完核心词汇，再背完整考纲里剩下的词**
+
+百词斩里标记为「已熟识/已斩」的词，导入时可写入 `word_progress`（`box=6`、到期日 2099-12-31）视作已掌握，不再占用日常新词队列；需要重新背时可清掉对应进度或用 `--no-mark-known` 重新导入。
 
 ## 技术栈
 
@@ -72,8 +78,8 @@ StudyPath 是一个面向考研复习的**自托管**刷题与背诵工具：
 │       └── resources/      # rawfile（katex 离线包等）、media、element
 ├── server/
 │   ├── app.py              # FastAPI 全部接口
-│   ├── build_db.py         # SQLite 建库 + 种子数据灌入 + 基础词标记
-│   └── seeds/              # words_netem.json / words_basic.json / essay_sentences.json / politics_points.json
+│   ├── build_db.py         # SQLite 建库 + 种子数据灌入 + 词库字段迁移
+│   └── seeds/              # words_netem.json / essay_sentences.json / politics_points.json
 ├── tools/                  # OCR 预处理/识别/仲裁/AI 复核/改稿/语料构建；词表导入；百词斩采集等工具
 ├── deploy/                 # systemd 服务模板、nginx 反代脚本（均为占位模板）
 ├── docs/                   # 开发、部署、OCR 管线与探测报告文档
@@ -109,8 +115,8 @@ python server/build_db.py \
 
 说明：
 - `ocr/corpus/*.json` 是 OCR 管线产出的题库语料，**仓库不包含**（受教材版权与体积限制）。
-- 没有语料时也能建库并灌入 `server/seeds/` 的种子数据（词表、基础词标记、作文句、政治知识点），只是题目为空。
-- 旧库补 `is_basic` 列：`build_db.py` 启动时会自动 `ALTER TABLE` 补列并重新打标；也可以不重建库、直接对现有 DB 执行 `ALTER TABLE words ADD COLUMN is_basic INTEGER DEFAULT 0` 后重新跑一次 `build_db.py`（不带 `--fresh`）。
+- 没有语料时也能建库并灌入 `server/seeds/` 的种子数据（词表底库、作文句、政治知识点），只是题目为空。
+- 旧库迁移：`build_db.py` 启动时会自动补 `bcz_all` / `bcz_status` 列并移除废弃的 `is_basic` 列；不重建库直接跑一次 `build_db.py`（不带 `--fresh`）即可。
 - 重建会清空 `sessions` / `progress` 等用户数据，更新前请先备份 `data/studypath.db`。
 
 ### 3. 启动后端
@@ -172,28 +178,32 @@ export DEVECO_SDK_HOME="$D/sdk"
 
 ## 工具链
 
-### 词表导入与基础词过滤
+### 词表导入与百词斩两遍采集
 
-- 大纲词表由 `server/seeds/words_netem.json` 提供，`build_db.py` 建库时自动灌入。
-- `tools/import_words.py` 可单独把 json 词表导入已有 `words` 表，并同步打 `is_basic` 标记。
-- 想换核心词表（例如换成某本词书/百词斩核心词），把目标词写成 `is_core=1` 即可；`is_basic=1` 的词无论 `is_core` 为何都不会出现在队列里。
-
-### 百词斩 / 手机词表自动采集
-
-`tools/phone_vocab_capture.py` 用于采集手机 App 单词列表（无法导出时）：
-
-1. 手机开启 USB 调试，打开百词斩「单词列表」页，保持亮屏；
-2. `hdc list targets` 确认设备已连接；
-3. 用装了 PaddleOCR 的环境（如 `.venv-paddle`）运行：
+- 大纲词表由 `server/seeds/words_netem.json` 提供（5530 词 + 中文释义），`build_db.py` 建库时自动灌入，作为释义底库。
+- 百词斩词书无法直接导出，用 `tools/phone_vocab_capture.py` 自动滚屏截屏 + OCR 采集（见下）。
+  **两遍采集**：先切到「核心词汇」列表，用 `--tag core` 跑一遍；再切到「完整考纲/全部词汇」列表，用 `--tag all` 跑一遍；
+  然后用 `tools/import_bcz_words.py` 把两份 JSON 取并集写入 `words` 表。
 
 ```bash
+# 第 1 遍：手机打开百词斩【核心词汇】的单词列表（筛选选「全部」），保持亮屏
 .venv-paddle/Scripts/python.exe -X utf8 tools/phone_vocab_capture.py \
-  --out .tmp/bcz_words.json --swipe-dist 1400 --wait 0.8 --max-screens 500
+  --tag core --out .tmp/bcz_core.json --swipe-dist 1400 --wait 0.8 --max-screens 400
+
+# 第 2 遍：手机切到【完整考纲/全部词汇】的单词列表，保持亮屏
+.venv-paddle/Scripts/python.exe -X utf8 tools/phone_vocab_capture.py \
+  --tag all --out .tmp/bcz_all.json --swipe-dist 1400 --wait 0.8 --max-screens 600
+
+# 合并两遍并集入库（先试跑可加 --dry-run 不改库）
+python tools/import_bcz_words.py --core .tmp/bcz_core.json --all .tmp/bcz_all.json --db data/studypath.db
+
 # 只解析一张已有截图（离线测试）：
 .venv-paddle/Scripts/python.exe -X utf8 tools/phone_vocab_capture.py --from-img shot.jpg --out .tmp/one.json
 ```
 
-输出 JSON 含 `words`（单词 + 状态 `known/overdue/learning/new` + 首次出现屏号）、`unresolved`（未识别/疑似截断的词）、`screens_detail`（每屏原始解析结果）。脚本会用 `data/studypath.db` 的 `words` 表做拼写校验，自动修掉被悬浮气泡遮挡的短前缀碎片。
+- 采集脚本会识别页头「共N词」，输出 `list_count`、`tag`、`words`（单词 + `known/overdue/learning/new` 状态）、`unresolved`、`screens_detail`；脚本用 `data/studypath.db` 的 `words` 表做拼写校验，自动修掉被悬浮气泡遮挡的短前缀碎片。
+- `import_bcz_words.py` 会校验采集数与页头词数（差超过 2% 默认拒绝写库，确认后可加 `--allow-incomplete`），把 `is_core`（是否核心词）、`bcz_all`（是否完整考纲词）、`bcz_status`、`rank`（核心词按核心表顺序、其余按完整考纲顺序）写入 `words`；未出现在大纲底库的新词会以空释义新增并列出；`known` 词默认写入已掌握进度（`--no-mark-known` 可关闭）。
+- 其它词表导入：`tools/import_words.py` 可单独把 json 词表导入已有 `words` 表（`is_core` 依据词频阈值）。
 
 ### OCR 题库管线（可选）
 
@@ -235,14 +245,14 @@ chmod +x .git/hooks/pre-commit
 | GET | `/` | 服务说明页（非网页前端） |
 | GET | `/api/ping` | 健康检查 |
 | POST | `/api/login` | 账号密码登录，返回 Bearer Token |
-| GET | `/api/home` | 首页统计与推荐（单词到期数、核心词数已排除基础词） |
+| GET | `/api/home` | 首页统计与推荐（单词到期数、核心词数 `core_total`、并集总词数 `total`） |
 | GET | `/api/books` | 书单与题量 |
 | GET | `/api/questions?book=&chapter=&section=&status=&qtype=&limit=&offset=` | 题目列表 |
 | GET | `/api/questions/{qid}` | 题目详情 |
 | POST | `/api/questions/{qid}/progress` | 标记会了/模糊/错题 |
 | POST | `/api/questions/{qid}/favorite` | 收藏/取消收藏 |
 | GET | `/api/page/{tag}` | 扫描页图片（JPEG/PNG） |
-| GET | `/api/words/queue?limit=&mode=` | 背单词队列（到期复习在前，新词核心词优先；排除 `is_basic=1`） |
+| GET | `/api/words/queue?limit=&mode=` | 背单词队列（到期复习在前，新词按百词斩核心词 → 其余考纲词的顺序；范围 = 核心 ∪ 完整考纲） |
 | POST | `/api/words/{wid}/grade` | 单词认识度反馈（know/fuzzy/unknown） |
 | POST | `/api/words/import` | 批量导入/更新词表 |
 | GET | `/api/essay/current?week=` | 当前/指定周作文模板句 |

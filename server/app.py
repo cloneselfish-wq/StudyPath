@@ -136,17 +136,19 @@ def home(user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
                      (today,)).fetchone()
     if not pp:
         pp = con.execute("SELECT date,title,content FROM politics_points ORDER BY date DESC LIMIT 1").fetchone()
+    # 词库范围：百词斩核心词汇(is_core=1) ∪ 完整考纲词汇(bcz_all=1)；不再按基础词做任何剔除
+    ACTIVE = "(w.is_core=1 OR w.bcz_all=1)"
     words_due = con.execute(
         "SELECT COUNT(*) c FROM word_progress wp JOIN words w ON w.id=wp.word_id WHERE wp.user_id=? "
-        "AND w.is_basic=0 AND wp.box>0 AND (wp.due_at IS NULL OR substr(wp.due_at,1,10)<=?)", (uid, today)).fetchone()["c"]
-    # 核心词统计：排除小学/初中基础词（is_basic=1）
-    words_new = con.execute("SELECT COUNT(*) c FROM words WHERE is_core=1 AND is_basic=0").fetchone()["c"]
+        "AND " + ACTIVE + " AND wp.box>0 AND (wp.due_at IS NULL OR substr(wp.due_at,1,10)<=?)", (uid, today)).fetchone()["c"]
+    words_core = con.execute("SELECT COUNT(*) c FROM words WHERE is_core=1").fetchone()["c"]
+    words_total = con.execute("SELECT COUNT(*) c FROM words WHERE is_core=1 OR bcz_all=1").fetchone()["c"]
     return {
         "date": today,
         "questions": {"total": total_q, "done": done_q, "wrong": wrong_q, "fav": fav_q},
         "today": {"answered": today_att["c"] or 0, "correct": today_att["ok"] or 0},
         "next_questions": nxt,
-        "words": {"due": words_due, "core_total": words_new},
+        "words": {"due": words_due, "core_total": words_core, "total": words_total},
         "politics": dict(pp) if pp else None,
     }
 
@@ -298,10 +300,12 @@ def words_queue(limit: int = 20, mode: str = "mix",
                 user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
     uid = user["id"]
     today = today_str()
-    # 背单词队列：is_basic=1（小学/初中基础词）永久剔除，新词与复习都不再出现
+    # 背单词队列：词库 = 百词斩核心词汇(is_core=1) ∪ 完整考纲词汇(bcz_all=1) 的并集；
+    # 先背核心词（is_core=1），核心词背完后自动接上完整考纲里剩下的词；不再剔除任何基础词。
+    ACTIVE = "(w.is_core=1 OR w.bcz_all=1)"
     due = con.execute(
         "SELECT w.id,w.word,w.phonetic,w.meaning,w.meaning_short,w.is_core,wp.box FROM word_progress wp "
-        "JOIN words w ON w.id=wp.word_id WHERE wp.user_id=? AND w.is_basic=0 AND wp.box>0 AND "
+        "JOIN words w ON w.id=wp.word_id WHERE wp.user_id=? AND " + ACTIVE + " AND wp.box>0 AND "
         "(wp.due_at IS NULL OR substr(wp.due_at,1,10)<=?) ORDER BY wp.due_at LIMIT ?",
         (uid, today, limit)).fetchall()
     out = [dict(r) for r in due]
@@ -310,7 +314,7 @@ def words_queue(limit: int = 20, mode: str = "mix",
         fresh = con.execute(
             "SELECT w.id,w.word,w.phonetic,w.meaning,w.meaning_short,w.is_core,0 box FROM words w "
             "LEFT JOIN word_progress wp ON wp.word_id=w.id AND wp.user_id=? "
-            "WHERE wp.word_id IS NULL AND w.is_basic=0 "
+            "WHERE wp.word_id IS NULL AND " + ACTIVE + " "
             "ORDER BY w.is_core DESC, w.rank ASC, w.id ASC LIMIT ?",
             (uid, rest)).fetchall()
         out += [dict(r) for r in fresh]

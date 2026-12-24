@@ -7,6 +7,7 @@
   - is_core = 1 当 词频 >= core-freq（默认 40，对应约 2444 个高频/核心词）
   - rank = 词频顺序序号（越小越优先）
   - meaning_short = 释义（原表释义本身很短）
+  - 注意：不再做小学/初中基础词剔除；百词斩词表请用 tools/import_bcz_words.py 导入
 """
 import argparse
 import json
@@ -58,23 +59,6 @@ def main():
     con.commit()
     # 其它词：未达阈值的全部置 0（防止 STOP 词残留）
     cur.execute("UPDATE words SET is_core=0 WHERE word IN (%s)" % ",".join("?" * len(STOP)), list(STOP))
-    # 小学/初中基础词标记（若库表已有 is_basic 列且存在种子文件）
-    cols = {r[1] for r in con.execute("PRAGMA table_info(words)")}
-    basic_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                              "server", "seeds", "words_basic.json")
-    if "is_basic" in cols and os.path.exists(basic_file):
-        bd = json.load(open(basic_file, encoding="utf-8"))
-        blist = bd.get("words", []) if isinstance(bd, dict) else bd
-        bset = {str(x).strip().lower() for x in blist if str(x).strip()}
-        cur.execute("CREATE TEMP TABLE IF NOT EXISTS _bw(w TEXT PRIMARY KEY)")
-        cur.execute("DELETE FROM _bw")
-        cur.executemany("INSERT OR IGNORE INTO _bw(w) VALUES(?)", [(x,) for x in bset])
-        cur.execute("UPDATE words SET is_basic=0")
-        cur.execute("UPDATE words SET is_basic=1 WHERE lower(word) IN (SELECT w FROM _bw)")
-        nb = cur.rowcount
-        cur.execute("UPDATE words SET is_core=0 WHERE is_basic=1")
-        cur.execute("DROP TABLE IF EXISTS _bw")
-        print("[words] basic marked=%d" % nb)
     con.commit()
     print("[words] imported=%d core=%d (freq>=%d, stoplist=%d) at %s" % (
         n, core, args.core_freq, len(STOP), time.strftime("%H:%M:%S")))

@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS attempts(
 CREATE TABLE IF NOT EXISTS words(
   id INTEGER PRIMARY KEY AUTOINCREMENT, word TEXT UNIQUE, phonetic TEXT, meaning TEXT,
   meaning_short TEXT, is_core INTEGER DEFAULT 0, rank INTEGER DEFAULT 99999, examples TEXT,
-  is_basic INTEGER DEFAULT 0
+  bcz_all INTEGER DEFAULT 0, bcz_status TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS word_progress(
   user_id INTEGER, word_id INTEGER, box INTEGER DEFAULT 0, due_at TEXT, seen INTEGER DEFAULT 0,
@@ -87,10 +87,18 @@ def main():
         os.remove(dbp)
     con = sqlite3.connect(dbp)
     con.executescript(SCHEMA)
-    # 兼容旧库：补 is_basic 列（小学/初中基础词标记）
+    # 兼容旧库：补齐百词斩词表字段（is_core=是否百词斩核心词，bcz_all=是否百词斩完整考纲词）
     _cols = {r[1] for r in con.execute("PRAGMA table_info(words)")}
-    if "is_basic" not in _cols:
-        con.execute("ALTER TABLE words ADD COLUMN is_basic INTEGER DEFAULT 0")
+    if "bcz_all" not in _cols:
+        con.execute("ALTER TABLE words ADD COLUMN bcz_all INTEGER DEFAULT 0")
+    if "bcz_status" not in _cols:
+        con.execute("ALTER TABLE words ADD COLUMN bcz_status TEXT DEFAULT ''")
+    if "is_basic" in _cols:
+        # 旧方案（剔除小学/初中基础词）已废弃：删掉标记列，词库不再做任何基础词剔除
+        try:
+            con.execute("ALTER TABLE words DROP COLUMN is_basic")
+        except Exception as e:
+            print("[db] drop legacy is_basic skipped:", e)
     cur = con.cursor()
     now = time.strftime("%Y-%m-%d %H:%M:%S")
     files = sorted(glob.glob(os.path.join(args.corpus, "*.json")))
@@ -168,7 +176,7 @@ def main():
         for it in json.load(open(es_file, encoding="utf-8")):
             cur.execute("INSERT OR IGNORE INTO essay_sentences(week,seq,zh,en) VALUES(?,?,?,?)",
                         (it["week"], it["seq"], it["zh"], it["en"]))
-    # 英语：考研大纲词表（5530 词，词频>=40 且非停用词为核心词）
+    # 英语：考研大纲词表底库（5530 词 + 中文释义）；正式背诵范围以百词斩两表并集导入为准
     w_file = os.path.join(seeds, "words_netem.json")
     cur.execute("SELECT COUNT(*) FROM words")
     if os.path.exists(w_file) and cur.execute("SELECT COUNT(*) FROM words").fetchone()[0] == 0:
@@ -198,27 +206,6 @@ read word according following choose best directions text paragraph""".split())
             nw += 1
         print("[db] words seeded=%d core=%d" % (nw, nc))
 
-    # 小学/初中基础词标记（seeds/words_basic.json）：
-    # is_basic=1 的词彻底不进背单词队列（含新词与复习），也不计入核心词统计；
-    # 目的：防止核心词背完后，队列又开始背 apple / student 这类小学初中基础词。
-    if os.path.exists(b_file := os.path.join(seeds, "words_basic.json")) and \
-            cur.execute("SELECT COUNT(*) FROM words").fetchone()[0] > 0:
-        try:
-            bd = json.load(open(b_file, encoding="utf-8"))
-            blist = bd.get("words", []) if isinstance(bd, dict) else bd
-        except Exception:
-            blist = []
-        bset = {str(x).strip().lower() for x in blist if str(x).strip()}
-        cur.execute("CREATE TEMP TABLE IF NOT EXISTS _bw(w TEXT PRIMARY KEY)")
-        cur.execute("DELETE FROM _bw")
-        cur.executemany("INSERT OR IGNORE INTO _bw(w) VALUES(?)", [(x,) for x in bset])
-        cur.execute("UPDATE words SET is_basic=0")
-        cur.execute("UPDATE words SET is_basic=1 WHERE lower(word) IN (SELECT w FROM _bw)")
-        nb = cur.rowcount
-        cur.execute("UPDATE words SET is_core=0 WHERE is_basic=1")
-        nclean = cur.rowcount
-        cur.execute("DROP TABLE IF EXISTS _bw")
-        print("[db] basic words marked=%d (source=%d) core_cleared=%d" % (nb, len(bset), nclean))
     con.commit()
     print("[db] total questions=%d -> %s" % (nq, dbp))
     con.close()
