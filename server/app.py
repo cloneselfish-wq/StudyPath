@@ -138,8 +138,9 @@ def home(user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
         pp = con.execute("SELECT date,title,content FROM politics_points ORDER BY date DESC LIMIT 1").fetchone()
     words_due = con.execute(
         "SELECT COUNT(*) c FROM word_progress wp JOIN words w ON w.id=wp.word_id WHERE wp.user_id=? "
-        "AND wp.box>0 AND (wp.due_at IS NULL OR substr(wp.due_at,1,10)<=?)", (uid, today)).fetchone()["c"]
-    words_new = con.execute("SELECT COUNT(*) c FROM words WHERE is_core=1").fetchone()["c"]
+        "AND w.is_basic=0 AND wp.box>0 AND (wp.due_at IS NULL OR substr(wp.due_at,1,10)<=?)", (uid, today)).fetchone()["c"]
+    # 核心词统计：排除小学/初中基础词（is_basic=1）
+    words_new = con.execute("SELECT COUNT(*) c FROM words WHERE is_core=1 AND is_basic=0").fetchone()["c"]
     return {
         "date": today,
         "questions": {"total": total_q, "done": done_q, "wrong": wrong_q, "fav": fav_q},
@@ -297,9 +298,10 @@ def words_queue(limit: int = 20, mode: str = "mix",
                 user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
     uid = user["id"]
     today = today_str()
+    # 背单词队列：is_basic=1（小学/初中基础词）永久剔除，新词与复习都不再出现
     due = con.execute(
         "SELECT w.id,w.word,w.phonetic,w.meaning,w.meaning_short,w.is_core,wp.box FROM word_progress wp "
-        "JOIN words w ON w.id=wp.word_id WHERE wp.user_id=? AND wp.box>0 AND "
+        "JOIN words w ON w.id=wp.word_id WHERE wp.user_id=? AND w.is_basic=0 AND wp.box>0 AND "
         "(wp.due_at IS NULL OR substr(wp.due_at,1,10)<=?) ORDER BY wp.due_at LIMIT ?",
         (uid, today, limit)).fetchall()
     out = [dict(r) for r in due]
@@ -308,7 +310,8 @@ def words_queue(limit: int = 20, mode: str = "mix",
         fresh = con.execute(
             "SELECT w.id,w.word,w.phonetic,w.meaning,w.meaning_short,w.is_core,0 box FROM words w "
             "LEFT JOIN word_progress wp ON wp.word_id=w.id AND wp.user_id=? "
-            "WHERE wp.word_id IS NULL ORDER BY w.is_core DESC, w.rank ASC, w.id ASC LIMIT ?",
+            "WHERE wp.word_id IS NULL AND w.is_basic=0 "
+            "ORDER BY w.is_core DESC, w.rank ASC, w.id ASC LIMIT ?",
             (uid, rest)).fetchall()
         out += [dict(r) for r in fresh]
     return {"items": out}
