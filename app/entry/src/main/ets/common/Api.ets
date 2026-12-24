@@ -177,6 +177,57 @@ export interface PoliticsListResp {
   items: PoliticsPoint[];
 }
 
+export interface PoliticsCardSource {
+  category: string;
+  source: string;
+  count: number;
+}
+
+export interface PoliticsCardCategory {
+  category: string;
+  count: number;
+  sources: PoliticsCardSource[];
+}
+
+export interface PoliticsCardsMeta {
+  categories: PoliticsCardCategory[];
+}
+
+export interface PoliticsCardItem {
+  id: number;
+  category: string;
+  source: string;
+  seq: number;
+  title: string;
+  preview: string;
+  page: number;
+}
+
+export interface PoliticsCardsResp {
+  total: number;
+  items: PoliticsCardItem[];
+}
+
+export interface PoliticsCardRef {
+  id: number;
+  title: string;
+}
+
+export interface PoliticsCardDetail {
+  id: number;
+  category: string;
+  source_id: string;
+  source: string;
+  book: string;
+  seq: number;
+  title: string;
+  content: string;
+  page: number;
+  updated_at: string;
+  prev: PoliticsCardRef | null;
+  next: PoliticsCardRef | null;
+}
+
 export interface PingResp {
   ok: boolean;
   ts: string;
@@ -376,6 +427,29 @@ export function apiPoliticsToday(): Promise<PoliticsPoint> {
 
 export function apiPoliticsList(): Promise<PoliticsListResp> {
   return apiGet<PoliticsListResp>('/api/politics/list?limit=60');
+}
+
+export function apiPoliticsCardsMeta(): Promise<PoliticsCardsMeta> {
+  return apiGet<PoliticsCardsMeta>('/api/politics/cards/meta');
+}
+
+export async function apiPoliticsCards(category: string, source: string, q: string, limit: number,
+  offset: number): Promise<PoliticsCardsResp> {
+  let url: string = '/api/politics/cards?limit=' + limit + '&offset=' + offset;
+  if (category.length > 0) {
+    url += '&category=' + encodeURIComponent(category);
+  }
+  if (source.length > 0) {
+    url += '&source=' + encodeURIComponent(source);
+  }
+  if (q.length > 0) {
+    url += '&q=' + encodeURIComponent(q);
+  }
+  return apiGet<PoliticsCardsResp>(url);
+}
+
+export function apiPoliticsCard(cid: number): Promise<PoliticsCardDetail> {
+  return apiGet<PoliticsCardDetail>('/api/politics/cards/' + cid);
 }
 
 // ------------------------------------------------------------------ image loader (with auth header)

@@ -421,3 +421,56 @@ def politics_today(con: sqlite3.Connection = Depends(db)):
 def politics_list(limit: int = 30, con: sqlite3.Connection = Depends(db)):
     rows = con.execute("SELECT date,title FROM politics_points ORDER BY date DESC LIMIT ?", (limit,)).fetchall()
     return {"items": [dict(r) for r in rows]}
+
+
+# ---- 政治背诵卡片（tools/politics_cards.py 抽取 + tools/import_politics_cards.py 导入）
+@app.get("/api/politics/cards/meta")
+def politics_cards_meta(user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    cats = con.execute(
+        "SELECT category, COUNT(*) c FROM politics_cards GROUP BY category ORDER BY MIN(id)").fetchall()
+    srcs = con.execute(
+        "SELECT category, source, COUNT(*) c FROM politics_cards GROUP BY category, source ORDER BY MIN(id)").fetchall()
+    out_src = [{"category": r["category"], "source": r["source"], "count": r["c"]} for r in srcs]
+    out_cat = []
+    for r in cats:
+        out_cat.append({"category": r["category"], "count": r["c"],
+                        "sources": [x for x in out_src if x["category"] == r["category"]]})
+    return {"categories": out_cat}
+
+
+@app.get("/api/politics/cards")
+def politics_cards(category: str = "", source: str = "", q: str = "", limit: int = 300,
+                   offset: int = 0, user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    where, args = [], []
+    if category:
+        where.append("category=?")
+        args.append(category)
+    if source:
+        where.append("source=?")
+        args.append(source)
+    if q:
+        where.append("(title LIKE ? OR content LIKE ?)")
+        args += ["%" + q + "%", "%" + q + "%"]
+    w = (" WHERE " + " AND ".join(where)) if where else ""
+    total = con.execute("SELECT COUNT(*) c FROM politics_cards" + w, args).fetchone()["c"]
+    rows = con.execute(
+        "SELECT id,category,source,seq,title,substr(replace(content,char(10),' '),1,110) preview,page "
+        "FROM politics_cards" + w + " ORDER BY id LIMIT ? OFFSET ?", args + [limit, offset]).fetchall()
+    return {"total": total, "items": [dict(r) for r in rows]}
+
+
+@app.get("/api/politics/cards/{cid}")
+def politics_card(cid: int, user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    r = con.execute("SELECT * FROM politics_cards WHERE id=?", (cid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "card not found")
+    prev = con.execute(
+        "SELECT id,title FROM politics_cards WHERE source=? AND seq<? ORDER BY seq DESC LIMIT 1",
+        (r["source"], r["seq"])).fetchone()
+    nxt = con.execute(
+        "SELECT id,title FROM politics_cards WHERE source=? AND seq>? ORDER BY seq ASC LIMIT 1",
+        (r["source"], r["seq"])).fetchone()
+    out = dict(r)
+    out["prev"] = dict(prev) if prev else None
+    out["next"] = dict(nxt) if nxt else None
+    return out

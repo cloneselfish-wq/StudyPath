@@ -65,6 +65,14 @@ CREATE TABLE IF NOT EXISTS essay_progress(
   user_id INTEGER, sentence_id INTEGER, passed INTEGER DEFAULT 0, tries INTEGER DEFAULT 0,
   updated_at TEXT, PRIMARY KEY(user_id, sentence_id)
 );
+CREATE TABLE IF NOT EXISTS politics_cards(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  category TEXT, source_id TEXT, source TEXT, book TEXT,
+  seq INTEGER, title TEXT, content TEXT, page INTEGER,
+  updated_at TEXT,
+  UNIQUE(source_id, seq)
+);
+
 CREATE TABLE IF NOT EXISTS politics_points(
   id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT UNIQUE, title TEXT, content TEXT, source TEXT
 );
