@@ -34,7 +34,7 @@ StudyPath 是一个面向考研复习的**自托管**刷题与背诵工具：
 | 🔤 英语单词 | 看英文想中文，翻面看释义；认识 / 模糊 / 不认识（间隔复习 box 1→6，1/2/4/7/15/30 天）；**先背百词斩核心词汇，背完后自动接上百词斩完整考纲里剩下的词**；不做基础词剔除 |
 | 📱 词表采集 | `tools/phone_vocab_capture.py`：用 hdc 自动截屏 + 滑动手机里的百词斩「单词列表」，PaddleOCR 识别单词与「已熟识/逾期」状态；分别滚一遍核心词汇与完整考纲词汇，`tools/import_bcz_words.py` 取并集写库 |
 | ✍️ 作文模板句 | 每周一组模板句（8 句），支持「默写」与「背诵」两种模式，可切换上周/下周，按 ISO 周轮换 |
-| 🏛️ 政治 | 每日知识点 + 背诵卡片（大题模板 / 选必背 / 答题魔板，可按来源筛选、关键词搜索、逐张前后翻阅）；预留选择题题库扩展 |
+| 🏛️ 政治 | 背诵卡片（大题模板 / 选必背 / 答题魔板，可按来源筛选、搜索、前后翻阅）+ 核心考案阅读库（5 学科 / 493 考点，可搜索）+ 政治题库（优题库基础题篇 645 / 提高题篇 630 / 强化真题集 198，带选项作答与解析）+ 每日知识点 |
 | 📊 学习概览 | 首页统计已做/错题/收藏、今日任务（单词到期数与核心词总量）、接下来做这些 |
 | ⚙️ 设置 | 登录页/设置页可修改后端地址、测试连接、退出登录 |
 
@@ -58,6 +58,17 @@ StudyPath 是一个面向考研复习的**自托管**刷题与背诵工具：
 2. 新词（未学过的词）：`is_core DESC, rank ASC` —— **先背完核心词汇，再背完整考纲里剩下的词**
 
 百词斩里标记为「已熟识/已斩」的词，导入时可写入 `word_progress`（`box=6`、到期日 2099-12-31）视作已掌握，不再占用日常新词队列；需要重新背时可清掉对应进度或用 `--no-mark-known` 重新导入。
+
+## 通用轮子（配置驱动，新内容尽量不改 App）
+
+后端与 App 已抽成一组通用容器，新增资料通常只需要往 SQLite 加数据 / 改配置，不用重新发版：
+
+| 轮子 | 数据 / 配置 | 说明 |
+|---|---|---|
+| 模块导航 | `modules(key,title,icon,kind,sort,pinned,enabled,config)` | App 左侧导航与「内容中心」完全由 `/api/modules` 驱动。`kind` 支持 `home/books/words/essay/hub/reader/cards/daily/settings`；`hub` 的 `config.tabs` 可自由组合 `cards`（按 deck）/ `books`（按 subject）/ `reader`（按 source）/ `daily`。新增科目或模块只加一行（或改 config） |
+| 通用阅读库 | `reader_sources` + `reader_nodes(parent_id,level,seq,title,content,page)` | 任意树形资料（考点、讲义、笔记、法条…）都能放进来，按 source 复用同一套 TOC / 搜索 / 上下节阅读界面（`/api/reader/*`） |
+| 通用卡片引擎 | `politics_cards.deck`（默认 `politics`） | 原来绑定「政治」的背诵卡片改为按 deck 取数（`/api/cards/*`），新 deck 只加数据；旧 `/api/politics/cards*` 保留兼容 |
+| 通用选择题 | `questions.options`（JSON `[{"k":"A","t":"…"}]`）+ `books.subject` | 题干/选项/多选/提交判定由 App 统一渲染；任何科目、任何书只要有 `options` 就能用同一套作答界面；政治题库（优题库）即按 `books.subject='政治'` 复用刷题界面 |
 
 ## 技术栈
 
@@ -229,6 +240,20 @@ python tools/import_bcz_words.py --core .tmp/bcz_core.json --all .tmp/bcz_all.js
 
 卡片正文是 OCR 整理结果，可能仍有少量错字；扫描 PDF、OCR 产物与卡片 JSON 均不提交仓库。
 
+### 政治阅读库与优题库（可选）
+
+在政治背诵卡片之外，还可以把「核心考案」之类的知识点书和「优题库」做成阅读库 / 选择题题库：
+
+1. `tools/politics_ocr.py --pdf <扫描PDF> --tag <标签> --work .tmp/politics_work/<标签>`：与卡片共用的行级 PaddleOCR；
+2. `tools/politics_reader.py --work .tmp/politics_work/hexinkaoan --out .tmp/reader_hexinkaoan.json`：按「学科 → 章 → 节 → 考点」重建层级并抽取正文；
+3. `tools/import_reader.py --json .tmp/reader_hexinkaoan.json --db data/studypath.db`：写入 `reader_sources` / `reader_nodes`（按 source 全量替换）；
+4. `tools/politics_youku.py --q-work .tmp/politics_work/yt_base_q --a-work .tmp/politics_work/yt_base_a --book pol_yt_base --title "优题库·基础题篇" --out .tmp/pol_yt_base.json`：从优题库「试题册 + 解析册」抽取单选/多选题（题干、4 选项、答案、解析，按章分组）；
+5. `tools/politics_youku_more.py adv|zhenti ...`：提高题篇（按综合测试卷分组）与强化真题集（按年份）的选择题抽取；
+6. `tools/import_politics_questions.py --json .tmp/pol_yt_base.json --json .tmp/pol_yt_adv.json --json .tmp/pol_yt_zhenti.json --db data/studypath.db`：写入 `books(subject='政治')` 与 `questions`（含 `options` JSON，按 book 全量替换）；
+7. 旧库升级：`tools/migrate_db.py --db data/studypath.db`（幂等补 `modules` / `reader_*` 表与 `options` / `deck` 列，并写入默认模块配置）。
+
+> 优题库抽取依赖对应试题册/解析册的 OCR 产物（`yt_base_q` / `yt_base_a` / `yt_adv_q` / `yt_adv_a` / `yt_zhenti`），这些 PDF、OCR 产物与 JSON 均不提交仓库。
+
 
 ## 🔐 安全与脱敏约定（重要）
 
@@ -274,6 +299,14 @@ chmod +x .git/hooks/pre-commit
 | GET | `/api/politics/cards/meta` | 政治背诵卡片分类与来源计数（需登录） |
 | GET | `/api/politics/cards?category=&source=&q=&limit=&offset=` | 政治背诵卡片列表（标题 / 110 字预览 / 分类 / 来源 / 页码，支持关键词搜索） |
 | GET | `/api/politics/cards/{cid}` | 政治背诵卡片详情（全文 + 同来源上一张/下一张） |
+| GET | `/api/modules` | 模块导航配置（App 侧栏 / 内容中心，后台 DB 驱动） |
+| GET | `/api/reader/sources` | 通用阅读库来源列表 |
+| GET | `/api/reader/{source}/toc?parent=` | 阅读库目录（按 parent 逐层展开） |
+| GET | `/api/reader/{source}/search?q=` | 阅读库全文搜索 |
+| GET | `/api/reader/node/{nid}` | 阅读库节点详情（含面包屑 / 上节 / 下节） |
+| GET | `/api/cards/meta?deck=` | 通用卡片分类与来源计数（按 deck） |
+| GET | `/api/cards?deck=&category=&source=&q=&limit=&offset=` | 通用卡片列表（按 deck） |
+| GET | `/api/cards/{cid}` | 通用卡片详情（含上一张 / 下一张） |
 
 （完整字段以 `/docs` OpenAPI 文档为准。）
 

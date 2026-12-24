@@ -1,5 +1,5 @@
 import {
-  apiQuestion, apiSetFav, apiSetProgress, errMsg, QuestionDetail
+  apiQuestion, apiSetFav, apiSetProgress, CardOption, errMsg, QuestionDetail
 } from '../common/Api';
 import {
   C_BG, C_CARD, C_CHIP, C_GREEN, C_GREEN_BG, C_LINE, C_ORANGE, C_ORANGE_BG, C_PRIMARY, C_PRIMARY_BG,
@@ -10,7 +10,7 @@ import { PageViewer } from './PageViewer';
 
 @Component
 export struct QuestionDetailView {
-  @Prop qid: string = '';
+  @Prop @Watch('onQidChanged') qid: string = '';
   onBack: () => void = () => {
   };
   onChanged: () => void = () => {
@@ -24,18 +24,150 @@ export struct QuestionDetailView {
   @State viewerTag: string = '';
   @State viewerTitle: string = '';
   @State viewerAlts: string[] = [];
+  @State opts: CardOption[] = [];
+  @State picked: string[] = [];
+  @State submitted: boolean = false;
 
   aboutToAppear(): void {
     this.load();
+  }
+
+  onQidChanged(): void {
+    this.load();
+  }
+
+  private parseOpts(raw: string): CardOption[] {
+    if (raw === undefined || raw === null || raw.length === 0) {
+      return [];
+    }
+    try {
+      return JSON.parse(raw) as CardOption[];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  private isMulti(q: QuestionDetail): boolean {
+    return q.qtype.indexOf('多') >= 0 || q.qtype.indexOf('不定项') >= 0;
+  }
+
+  private answerKeys(q: QuestionDetail): string[] {
+    const out: string[] = [];
+    const a: string = (q.answer_short !== undefined && q.answer_short !== null ? q.answer_short : '')
+      .toUpperCase().replace(/[^A-Z]/g, '');
+    for (let i = 0; i < a.length; i++) {
+      out.push(a.charAt(i));
+    }
+    return out;
+  }
+
+  private containsKey(arr: string[], k: string): boolean {
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i] === k) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private pickOpt(q: QuestionDetail, k: string): void {
+    if (this.submitted) {
+      return;
+    }
+    if (this.isMulti(q)) {
+      if (this.containsKey(this.picked, k)) {
+        const np: string[] = [];
+        for (let i = 0; i < this.picked.length; i++) {
+          if (this.picked[i] !== k) {
+            np.push(this.picked[i]);
+          }
+        }
+        this.picked = np;
+      } else {
+        const np: string[] = [];
+        for (let i = 0; i < this.picked.length; i++) {
+          np.push(this.picked[i]);
+        }
+        np.push(k);
+        this.picked = np;
+      }
+    } else {
+      const np: string[] = [k];
+      this.picked = np;
+    }
+  }
+
+  private submitAnswer(q: QuestionDetail): void {
+    if (this.picked.length === 0) {
+      return;
+    }
+    this.submitted = true;
+    this.reveal = true;
+  }
+
+  private isRight(q: QuestionDetail): boolean {
+    const ans: string[] = this.answerKeys(q);
+    if (ans.length !== this.picked.length) {
+      return false;
+    }
+    for (let i = 0; i < ans.length; i++) {
+      if (!this.containsKey(this.picked, ans[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private optBg(q: QuestionDetail, k: string): string {
+    if (this.submitted) {
+      if (this.containsKey(this.answerKeys(q), k)) {
+        return C_GREEN_BG;
+      }
+      if (this.containsKey(this.picked, k)) {
+        return C_RED_BG;
+      }
+      return '#fafbfd';
+    }
+    return this.containsKey(this.picked, k) ? C_PRIMARY_BG : '#fafbfd';
+  }
+
+  private optFg(q: QuestionDetail, k: string): string {
+    if (this.submitted) {
+      if (this.containsKey(this.answerKeys(q), k)) {
+        return C_GREEN;
+      }
+      if (this.containsKey(this.picked, k)) {
+        return C_RED;
+      }
+      return C_TEXT;
+    }
+    return this.containsKey(this.picked, k) ? C_PRIMARY : C_TEXT;
+  }
+
+  private optBorder(q: QuestionDetail, k: string): string {
+    if (this.submitted) {
+      if (this.containsKey(this.answerKeys(q), k)) {
+        return C_GREEN;
+      }
+      if (this.containsKey(this.picked, k)) {
+        return C_RED;
+      }
+      return C_LINE;
+    }
+    return this.containsKey(this.picked, k) ? C_PRIMARY : C_LINE;
   }
 
   private async load(): Promise<void> {
     this.loading = true;
     this.err = '';
     this.reveal = false;
+    this.picked = [];
+    this.submitted = false;
+    this.opts = [];
     try {
       const q: QuestionDetail = await apiQuestion(this.qid);
       this.d = q;
+      this.opts = this.parseOpts(q.options);
     } catch (e) {
       this.err = errMsg(e as Object);
     }
@@ -133,6 +265,53 @@ export struct QuestionDetailView {
       }.width('100%').margin({ bottom: 10 })
 
       MathView({ text: q.stem, fontSize: 18 })
+
+      if (this.opts.length > 0) {
+        Column({ space: 8 }) {
+          ForEach(this.opts, (o: CardOption) => {
+            Row({ space: 10 }) {
+              Text(o.k)
+                .fontSize(14).fontWeight(FontWeight.Bold)
+                .fontColor(this.optFg(q, o.k))
+                .width(24)
+              Text(o.t)
+                .fontSize(16).fontColor(this.optFg(q, o.k)).layoutWeight(1).lineHeight(26)
+            }
+            .width('100%')
+            .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+            .backgroundColor(this.optBg(q, o.k))
+            .border({ width: 1, color: this.optBorder(q, o.k), radius: 12 })
+            .alignItems(VerticalAlign.Top)
+            .onClick(() => {
+              this.pickOpt(q, o.k);
+            })
+          }, (o: CardOption) => o.k)
+
+          if (!this.submitted) {
+            Row({ space: 10 }) {
+              Button(this.isMulti(q) ? '提交答案（多选）' : '提交答案')
+                .height(38).fontSize(14)
+                .backgroundColor(C_PRIMARY)
+                .enabled(this.picked.length > 0)
+                .onClick(() => {
+                  this.submitAnswer(q);
+                })
+              Text(q.has_answer && q.answer_short.length > 0 ? '' : '（暂无标准答案，可直接标记）')
+                .fontSize(12).fontColor(C_SUB)
+            }.width('100%').margin({ top: 4 })
+          } else {
+            Row({ space: 10 }) {
+              Text(this.isRight(q) ? '✓ 回答正确' : '✗ 回答错误')
+                .fontSize(15).fontWeight(FontWeight.Bold)
+                .fontColor(this.isRight(q) ? C_GREEN : C_RED)
+              Text('你的答案：' + (this.picked.length > 0 ? this.picked.join('') : '—'))
+                .fontSize(13).fontColor(C_SUB)
+              Text('正确答案：' + (q.answer_short.length > 0 ? q.answer_short : '见解析'))
+                .fontSize(13).fontColor(C_SUB)
+            }.width('100%').margin({ top: 4 })
+          }
+        }.width('100%').margin({ top: 14 }).alignItems(HorizontalAlign.Start)
+      }
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')

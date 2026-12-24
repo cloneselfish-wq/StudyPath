@@ -12,6 +12,7 @@ const PAGE_SIZE: number = 100;
 export struct BooksView {
   @Prop subject: string = '数学一';
   @Prop initialQid: string = '';
+  @Prop embedded: boolean = false;
   @State level: number = 0; // 0 书列表 1 章节列表 2 题列表
   @State books: BookInfo[] = [];
   @State loading: boolean = true;
@@ -53,6 +54,11 @@ export struct BooksView {
       }
     }
     return null;
+  }
+
+  private currentQtypes(): string[] {
+    const b: BookInfo | null = this.bookOf(this.selBook);
+    return b !== null ? b.qtypes : [];
   }
 
   private async loadQuestions(): Promise<void> {
@@ -218,7 +224,9 @@ export struct BooksView {
       } else if (this.level === 0) {
         Scroll() {
           Column() {
-            this.header(this.subject === '408' ? '408 四本书' : '数学一 · 660 题', false)
+            if (!this.embedded) {
+              this.header(this.subject, false)
+            }
             if (this.loading) {
               Text('加载中…').fontSize(15).fontColor(C_SUB).margin({ top: 40 })
             } else if (this.err.length > 0) {
@@ -237,7 +245,7 @@ export struct BooksView {
             }
           }
           .width('100%')
-          .padding({ left: 28, right: 28, top: 24, bottom: 24 })
+          .padding({ left: 28, right: 28, top: this.embedded ? 8 : 24, bottom: 24 })
           .constraintSize({ maxWidth: 1300 })
         }
         .width('100%').height('100%').align(Alignment.Top).backgroundColor(C_BG)
@@ -262,7 +270,7 @@ export struct BooksView {
             .borderRadius(16)
           }
           .width('100%')
-          .padding({ left: 28, right: 28, top: 24, bottom: 24 })
+          .padding({ left: 28, right: 28, top: this.embedded ? 8 : 24, bottom: 24 })
           .constraintSize({ maxWidth: 1300 })
         }
         .width('100%').height('100%').align(Alignment.Top).backgroundColor(C_BG)
@@ -287,16 +295,12 @@ export struct BooksView {
                 this.filter = v;
                 this.loadQuestions();
               })
-              if (this.subject !== '408') {
-                this.filterChip('填空', '填空', this.qtype, (v: string) => {
+              ForEach(this.currentQtypes(), (qt: string) => {
+                this.filterChip(qt, qt, this.qtype, (v: string) => {
                   this.qtype = this.qtype === v ? '' : v;
                   this.loadQuestions();
                 })
-                this.filterChip('选择', '选择', this.qtype, (v: string) => {
-                  this.qtype = this.qtype === v ? '' : v;
-                  this.loadQuestions();
-                })
-              }
+              }, (qt: string) => qt)
               Blank()
               Text('共 ' + this.qtotal + ' 题').fontSize(13).fontColor(C_SUB)
             }.width('100%').margin({ bottom: 14 })
@@ -324,7 +328,7 @@ export struct BooksView {
             }
           }
           .width('100%')
-          .padding({ left: 28, right: 28, top: 24, bottom: 24 })
+          .padding({ left: 28, right: 28, top: this.embedded ? 8 : 24, bottom: 24 })
           .constraintSize({ maxWidth: 1300 })
         }
         .width('100%').height('100%').align(Alignment.Top).backgroundColor(C_BG)

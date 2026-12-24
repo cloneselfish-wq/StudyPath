@@ -79,7 +79,52 @@ CREATE TABLE IF NOT EXISTS politics_points(
 CREATE TABLE IF NOT EXISTS settings(
   user_id INTEGER, key TEXT, value TEXT, PRIMARY KEY(user_id, key)
 );
+
+-- 通用扩展（"轮子"）：服务端配置驱动的模块导航 / 通用卡片 deck / 通用阅读库
+CREATE TABLE IF NOT EXISTS modules(
+  key TEXT PRIMARY KEY, title TEXT, icon TEXT, kind TEXT, sort INTEGER DEFAULT 0,
+  pinned INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1, config TEXT DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS reader_sources(
+  id TEXT PRIMARY KEY, title TEXT, subtitle TEXT, sort INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS reader_nodes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_id TEXT, parent_id INTEGER DEFAULT 0, level INTEGER DEFAULT 1, seq INTEGER DEFAULT 0,
+  title TEXT, content TEXT, page INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_reader_parent ON reader_nodes(source_id, parent_id, seq);
 """
+
+DEFAULT_MODULES = [
+    ("home", "首页", "⌂", "home", 10, 0, "{}"),
+    ("math", "数学一", "∑", "books", 20, 0, '{"subject":"数学一"}'),
+    ("408", "408", "∎", "books", 30, 0, '{"subject":"408"}'),
+    ("words", "单词", "Aa", "words", 40, 0, "{}"),
+    ("essay", "作文句", "✎", "essay", 50, 0, "{}"),
+    ("politics", "政治", "★", "hub", 60, 0,
+     '{"tabs":[{"kind":"cards","label":"背诵卡片","deck":"politics"},'
+     '{"kind":"books","label":"政治题库","subject":"政治"},'
+     '{"kind":"reader","label":"核心考案","source":"hexinkaoan"},'
+     '{"kind":"daily","label":"每日知识点"}]}'),
+    ("settings", "设置", "⚙", "settings", 999, 1, "{}"),
+]
+
+
+def migrate(con):
+    """幂等迁移：给旧库补表 / 补列 / 补默认模块配置（不覆盖已有配置）。"""
+    con.executescript(SCHEMA)
+    qcols = {r[1] for r in con.execute("PRAGMA table_info(questions)")}
+    if "options" not in qcols:
+        con.execute("ALTER TABLE questions ADD COLUMN options TEXT DEFAULT ''")
+    ccols = {r[1] for r in con.execute("PRAGMA table_info(politics_cards)")}
+    if "deck" not in ccols:
+        con.execute("ALTER TABLE politics_cards ADD COLUMN deck TEXT DEFAULT 'politics'")
+        con.execute("UPDATE politics_cards SET deck='politics' WHERE deck IS NULL OR deck=''")
+    for key, title, icon, kind, sort, pinned, cfg in DEFAULT_MODULES:
+        con.execute("INSERT OR IGNORE INTO modules(key,title,icon,kind,sort,pinned,enabled,config) VALUES(?,?,?,?,?,?,1,?)",
+                    (key, title, icon, kind, sort, pinned, cfg))
+    con.commit()
 
 
 def main():
@@ -94,7 +139,7 @@ def main():
     if args.fresh and os.path.exists(dbp):
         os.remove(dbp)
     con = sqlite3.connect(dbp)
-    con.executescript(SCHEMA)
+    migrate(con)
     # 兼容旧库：补齐百词斩词表字段（is_core=是否百词斩核心词，bcz_all=是否百词斩完整考纲词）
     _cols = {r[1] for r in con.execute("PRAGMA table_info(words)")}
     if "bcz_all" not in _cols:
@@ -120,15 +165,18 @@ def main():
         work = os.path.join(args.work, book, "pages")
         for j, q in enumerate(d.get("questions", [])):
             qid = q.get("id") or ("%s_%d" % (book, q["qnum"]))
+            opts = q.get("options")
+            if opts and not isinstance(opts, str):
+                opts = json.dumps(opts, ensure_ascii=False)
             cur.execute(
                 "INSERT OR REPLACE INTO questions(id,book,qnum,qtype,grp,chapter,section,section_title,"
-                "stem,answer_short,analysis,page,page_tag,answer_page,answer_page_tag,has_answer,sort)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "stem,answer_short,analysis,page,page_tag,answer_page,answer_page_tag,has_answer,sort,options)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (qid, book, q.get("qnum"), q.get("type") or q.get("qtype") or "", q.get("group", ""),
                  q.get("chapter", ""), q.get("section", ""), q.get("section_title", ""),
                  q.get("stem", ""), q.get("answer_short", ""), q.get("analysis", ""),
                  q.get("page"), q.get("page_tag"), q.get("answer_page"), q.get("answer_page_tag"),
-                 1 if q.get("has_answer") else 0, j))
+                 1 if q.get("has_answer") else 0, j, opts or ""))
             nq += 1
         # 页面图片映射：优先 pages/<tag>.png
         for mf in sorted(glob.glob(os.path.join(args.work, book, "meta", "*.json"))):

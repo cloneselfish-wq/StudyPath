@@ -3,7 +3,7 @@ import { C_BG, C_CARD, C_LINE, C_PRIMARY, C_RED, C_SUB, C_TEXT, C_GREEN } from '
 
 @Component
 export struct HomeView {
-  onOpenQ: (qid: string) => void = (qid: string) => {
+  onOpenQ: (module: string, qid: string) => void = (module: string, qid: string) => {
   };
   onGo: (view: string) => void = (view: string) => {
   };
@@ -86,7 +86,7 @@ export struct HomeView {
   nextRow(n: NextQ) {
     Row() {
       Column() {
-        Text((n.subject === '408' ? '408' : '数学一') + ' · ' + (n.section_title.length > 0 ? n.section_title : n.chapter))
+        Text(n.subject + ' · ' + (n.section_title.length > 0 ? n.section_title : n.chapter))
           .fontSize(12).fontColor(C_SUB).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(n.preview.replace(/\n/g, ' ')).fontSize(14).fontColor(C_TEXT).margin({ top: 3 }).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -97,7 +97,7 @@ export struct HomeView {
     .width('100%')
     .padding({ top: 12, bottom: 12 })
     .onClick(() => {
-      this.onOpenQ(n.qid);
+      this.onOpenQ(n.module, n.qid);
     })
   }
 
@@ -129,7 +129,7 @@ export struct HomeView {
           this.onGo('essay');
         })
         Divider().color(C_LINE)
-        this.taskRow('★', '政治', '每天一个知识点，9 月起 33 题模拟', '看知识点', () => {
+        this.taskRow('★', '政治', '背诵卡片 · 政治题库 · 核心考案', '去看', () => {
           this.onGo('politics');
         })
       }

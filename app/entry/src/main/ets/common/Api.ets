@@ -40,6 +40,7 @@ export interface HomeToday {
 }
 
 export interface NextQ {
+  module: string;
   subject: string;
   qid: string;
   book: string;
@@ -84,6 +85,7 @@ export interface BookInfo {
   code: string;
   subject: string;
   title: string;
+  qtypes: string[];
   total: number;
   done: number;
   groups: GroupInfo[];
@@ -114,6 +116,7 @@ export interface QuestionsResp {
 export interface QuestionDetail {
   id: string;
   book: string;
+  subject: string;
   qnum: number;
   qtype: string;
   group: string;
@@ -121,6 +124,7 @@ export interface QuestionDetail {
   section: string;
   section_title: string;
   stem: string;
+  options: string;
   answer_short: string;
   analysis: string;
   has_answer: boolean;
@@ -226,6 +230,100 @@ export interface PoliticsCardDetail {
   updated_at: string;
   prev: PoliticsCardRef | null;
   next: PoliticsCardRef | null;
+}
+
+export interface HubTabConfig {
+  kind: string;
+  label: string;
+  deck?: string;
+  subject?: string;
+  source?: string;
+}
+
+export interface ModuleConfig {
+  subject?: string;
+  source?: string;
+  deck?: string;
+  tabs?: HubTabConfig[];
+}
+
+export interface ModuleInfo {
+  key: string;
+  title: string;
+  icon: string;
+  kind: string;
+  sort: number;
+  pinned: boolean;
+  config: ModuleConfig;
+}
+
+export interface ModulesResp {
+  modules: ModuleInfo[];
+}
+
+export interface ReaderSource {
+  id: string;
+  title: string;
+  subtitle: string;
+  count: number;
+}
+
+export interface ReaderSourcesResp {
+  sources: ReaderSource[];
+}
+
+export interface ReaderTocItem {
+  id: number;
+  title: string;
+  level: number;
+  page: number;
+  children: number;
+  leaf: boolean;
+}
+
+export interface ReaderTocResp {
+  source: string;
+  parent: number;
+  items: ReaderTocItem[];
+}
+
+export interface ReaderRef {
+  id: number;
+  title: string;
+}
+
+export interface ReaderCrumb {
+  id: number;
+  title: string;
+}
+
+export interface ReaderNodeDetail {
+  id: number;
+  source_id: string;
+  source_title: string;
+  parent_id: number;
+  title: string;
+  content: string;
+  page: number;
+  breadcrumb: ReaderCrumb[];
+  prev: ReaderRef | null;
+  next: ReaderRef | null;
+}
+
+export interface ReaderSearchItem {
+  id: number;
+  title: string;
+  preview: string;
+  page: number;
+}
+
+export interface ReaderSearchResp {
+  items: ReaderSearchItem[];
+}
+
+export interface CardOption {
+  k: string;
+  t: string;
 }
 
 export interface PingResp {
@@ -450,6 +548,50 @@ export async function apiPoliticsCards(category: string, source: string, q: stri
 
 export function apiPoliticsCard(cid: number): Promise<PoliticsCardDetail> {
   return apiGet<PoliticsCardDetail>('/api/politics/cards/' + cid);
+}
+
+export function apiModules(): Promise<ModulesResp> {
+  return apiGet<ModulesResp>('/api/modules');
+}
+
+export function apiCardsMeta(deck: string): Promise<PoliticsCardsMeta> {
+  return apiGet<PoliticsCardsMeta>('/api/cards/meta?deck=' + encodeURIComponent(deck));
+}
+
+export async function apiCards(deck: string, category: string, source: string, q: string, limit: number,
+  offset: number): Promise<PoliticsCardsResp> {
+  let url: string = '/api/cards?deck=' + encodeURIComponent(deck) + '&limit=' + limit + '&offset=' + offset;
+  if (category.length > 0) {
+    url += '&category=' + encodeURIComponent(category);
+  }
+  if (source.length > 0) {
+    url += '&source=' + encodeURIComponent(source);
+  }
+  if (q.length > 0) {
+    url += '&q=' + encodeURIComponent(q);
+  }
+  return apiGet<PoliticsCardsResp>(url);
+}
+
+export function apiCard(cid: number): Promise<PoliticsCardDetail> {
+  return apiGet<PoliticsCardDetail>('/api/cards/' + cid);
+}
+
+export function apiReaderSources(): Promise<ReaderSourcesResp> {
+  return apiGet<ReaderSourcesResp>('/api/reader/sources');
+}
+
+export function apiReaderToc(source: string, parent: number): Promise<ReaderTocResp> {
+  return apiGet<ReaderTocResp>('/api/reader/' + encodeURIComponent(source) + '/toc?parent=' + parent);
+}
+
+export function apiReaderSearch(source: string, q: string): Promise<ReaderSearchResp> {
+  return apiGet<ReaderSearchResp>('/api/reader/' + encodeURIComponent(source) + '/search?q=' +
+    encodeURIComponent(q));
+}
+
+export function apiReaderNode(nid: number): Promise<ReaderNodeDetail> {
+  return apiGet<ReaderNodeDetail>('/api/reader/node/' + nid);
 }
 
 // ------------------------------------------------------------------ image loader (with auth header)

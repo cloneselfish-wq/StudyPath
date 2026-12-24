@@ -11,6 +11,7 @@
 """
 import datetime
 import hashlib
+import json
 import os
 import secrets
 import sqlite3
@@ -120,17 +121,24 @@ def home(user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
     fav_q = con.execute("SELECT COUNT(*) c FROM favorites WHERE user_id=?", (uid,)).fetchone()["c"]
     today_att = con.execute("SELECT COUNT(*) c, SUM(CASE WHEN result='ok' THEN 1 ELSE 0 END) ok FROM attempts "
                             "WHERE user_id=? AND substr(created_at,1,10)=?", (uid, today)).fetchone()
-    # 今日新题建议：数学/408 各取下一道未做题（按 sort）
+    # 今日新题建议：按后台模块配置（kind=books）依次各取下一道未做题（模块/科目均可 DB 配置）
     nxt = []
-    for subj in ("数学一", "408"):
+    for m in con.execute("SELECT key,config FROM modules WHERE enabled=1 AND kind='books' ORDER BY sort"):
+        try:
+            cfg = json.loads(m["config"] or "{}")
+        except Exception:
+            cfg = {}
+        subj = cfg.get("subject", "")
+        if not subj:
+            continue
         row = con.execute(
             "SELECT q.id,q.book,q.chapter,q.section_title,q.qnum,q.stem FROM questions q "
             "LEFT JOIN progress p ON p.qid=q.id AND p.user_id=? "
             "JOIN books b ON b.code=q.book WHERE b.subject=? AND p.qid IS NULL "
             "ORDER BY q.book, q.sort LIMIT 1", (uid, subj)).fetchone()
         if row:
-            nxt.append({"subject": subj, "qid": row["id"], "book": row["book"], "chapter": row["chapter"],
-                        "section_title": row["section_title"], "qnum": row["qnum"],
+            nxt.append({"module": m["key"], "subject": subj, "qid": row["id"], "book": row["book"],
+                        "chapter": row["chapter"], "section_title": row["section_title"], "qnum": row["qnum"],
                         "preview": (row["stem"] or "")[:80]})
     pp = con.execute("SELECT date,title,content FROM politics_points WHERE date=? ORDER BY id LIMIT 1",
                      (today,)).fetchone()
@@ -171,15 +179,16 @@ def books(user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
             (uid, uid, b["code"])).fetchall()
         groups = []
         for r in rows:
-            if b["subject"] == "408":
-                name = ("%s %s" % (r["section"], r["st"] or "")).strip()
-            else:
-                name = r["chapter"] or ""
+            # 通用分组名：有 section 用「section + section_title」（408/政治），否则用 chapter（660 等）
+            parts = [r["section"], r["st"]] if r["section"] else [r["chapter"]]
+            name = " ".join([x for x in parts if x]).strip() or (r["chapter"] or "")
             groups.append({"chapter": r["chapter"], "section": r["section"], "name": name,
                            "total": r["total"], "done": r["done"] or 0, "wrong": r["wrong"] or 0,
                            "fav": r["fav"] or 0})
-        # 660 的章节名在填空/选择里重复：把 chapter 直接当分组键即可（同名合并为一条），前端再按题型筛
-        out.append({"code": b["code"], "subject": b["subject"], "title": b["title"],
+        qts = [r["qtype"] for r in con.execute(
+            "SELECT qtype, MIN(sort) s FROM questions WHERE book=? AND qtype<>'' GROUP BY qtype ORDER BY s",
+            (b["code"],))]
+        out.append({"code": b["code"], "subject": b["subject"], "title": b["title"], "qtypes": qts,
                     "total": sum(g["total"] for g in groups), "done": sum(g["done"] for g in groups),
                     "groups": groups})
     return {"books": out}
@@ -223,15 +232,18 @@ def list_questions(book: str = "", chapter: str = "", section: str = "", qtype: 
 @app.get("/api/questions/{qid}")
 def get_question(qid: str, user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
     uid = user["id"]
-    r = con.execute("SELECT q.*, p.status FROM questions q LEFT JOIN progress p ON p.qid=q.id AND p.user_id=? "
-                    "WHERE q.id=?", (uid, qid)).fetchone()
+    r = con.execute("SELECT q.*, p.status, b.subject FROM questions q "
+                    "LEFT JOIN progress p ON p.qid=q.id AND p.user_id=? "
+                    "LEFT JOIN books b ON b.code=q.book WHERE q.id=?", (uid, qid)).fetchone()
     if not r:
         raise HTTPException(404, "question not found")
     fav = con.execute("SELECT 1 FROM favorites WHERE user_id=? AND qid=?", (uid, qid)).fetchone()
     return {
-        "id": r["id"], "book": r["book"], "qnum": r["qnum"], "qtype": r["qtype"], "group": r["grp"],
+        "id": r["id"], "book": r["book"], "subject": r["subject"] or "", "qnum": r["qnum"],
+        "qtype": r["qtype"], "group": r["grp"],
         "chapter": r["chapter"], "section": r["section"], "section_title": r["section_title"],
-        "stem": r["stem"], "answer_short": r["answer_short"], "analysis": r["analysis"],
+        "stem": r["stem"], "options": r["options"] or "",
+        "answer_short": r["answer_short"], "analysis": r["analysis"],
         "has_answer": bool(r["has_answer"]), "status": r["status"] or "none", "fav": bool(fav),
         "page": r["page"], "page_tag": r["page_tag"],
         "page_url": ("/api/page/" + r["page_tag"]) if r["page_tag"] else "",
@@ -423,25 +435,24 @@ def politics_list(limit: int = 30, con: sqlite3.Connection = Depends(db)):
     return {"items": [dict(r) for r in rows]}
 
 
-# ---- 政治背诵卡片（tools/politics_cards.py 抽取 + tools/import_politics_cards.py 导入）
-@app.get("/api/politics/cards/meta")
-def politics_cards_meta(user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+# ---- 通用卡片/背诵 deck（politics = 政治背诵卡片；新内容按 deck 入库即可复用同一套 App 界面）
+def _cards_meta(con, deck):
     cats = con.execute(
-        "SELECT category, COUNT(*) c FROM politics_cards GROUP BY category ORDER BY MIN(id)").fetchall()
+        "SELECT category, COUNT(*) c FROM politics_cards WHERE deck=? GROUP BY category ORDER BY MIN(id)",
+        (deck,)).fetchall()
     srcs = con.execute(
-        "SELECT category, source, COUNT(*) c FROM politics_cards GROUP BY category, source ORDER BY MIN(id)").fetchall()
+        "SELECT category, source, COUNT(*) c FROM politics_cards WHERE deck=? "
+        "GROUP BY category, source ORDER BY MIN(id)", (deck,)).fetchall()
     out_src = [{"category": r["category"], "source": r["source"], "count": r["c"]} for r in srcs]
     out_cat = []
     for r in cats:
         out_cat.append({"category": r["category"], "count": r["c"],
                         "sources": [x for x in out_src if x["category"] == r["category"]]})
-    return {"categories": out_cat}
+    return {"deck": deck, "categories": out_cat}
 
 
-@app.get("/api/politics/cards")
-def politics_cards(category: str = "", source: str = "", q: str = "", limit: int = 300,
-                   offset: int = 0, user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
-    where, args = [], []
+def _cards_list(con, deck, category, source, q, limit, offset):
+    where, args = ["deck=?"], [deck]
     if category:
         where.append("category=?")
         args.append(category)
@@ -451,26 +462,139 @@ def politics_cards(category: str = "", source: str = "", q: str = "", limit: int
     if q:
         where.append("(title LIKE ? OR content LIKE ?)")
         args += ["%" + q + "%", "%" + q + "%"]
-    w = (" WHERE " + " AND ".join(where)) if where else ""
+    w = " WHERE " + " AND ".join(where)
     total = con.execute("SELECT COUNT(*) c FROM politics_cards" + w, args).fetchone()["c"]
     rows = con.execute(
-        "SELECT id,category,source,seq,title,substr(replace(content,char(10),' '),1,110) preview,page "
+        "SELECT id,deck,category,source,seq,title,substr(replace(content,char(10),' '),1,110) preview,page "
         "FROM politics_cards" + w + " ORDER BY id LIMIT ? OFFSET ?", args + [limit, offset]).fetchall()
     return {"total": total, "items": [dict(r) for r in rows]}
 
 
-@app.get("/api/politics/cards/{cid}")
-def politics_card(cid: int, user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+def _card_detail(con, cid):
     r = con.execute("SELECT * FROM politics_cards WHERE id=?", (cid,)).fetchone()
     if not r:
         raise HTTPException(404, "card not found")
     prev = con.execute(
-        "SELECT id,title FROM politics_cards WHERE source=? AND seq<? ORDER BY seq DESC LIMIT 1",
-        (r["source"], r["seq"])).fetchone()
+        "SELECT id,title FROM politics_cards WHERE deck=? AND source=? AND (seq<? OR (seq=? AND id<?)) "
+        "ORDER BY seq DESC, id DESC LIMIT 1",
+        (r["deck"], r["source"], r["seq"], r["seq"], cid)).fetchone()
     nxt = con.execute(
-        "SELECT id,title FROM politics_cards WHERE source=? AND seq>? ORDER BY seq ASC LIMIT 1",
-        (r["source"], r["seq"])).fetchone()
+        "SELECT id,title FROM politics_cards WHERE deck=? AND source=? AND (seq>? OR (seq=? AND id>?)) "
+        "ORDER BY seq ASC, id ASC LIMIT 1",
+        (r["deck"], r["source"], r["seq"], r["seq"], cid)).fetchone()
     out = dict(r)
     out["prev"] = dict(prev) if prev else None
     out["next"] = dict(nxt) if nxt else None
     return out
+
+
+@app.get("/api/cards/meta")
+def cards_meta(deck: str = "politics", user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    return _cards_meta(con, deck)
+
+
+@app.get("/api/cards")
+def cards_list(deck: str = "politics", category: str = "", source: str = "", q: str = "", limit: int = 300,
+               offset: int = 0, user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    return _cards_list(con, deck, category, source, q, limit, offset)
+
+
+@app.get("/api/cards/{cid}")
+def card_detail(cid: int, user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    return _card_detail(con, cid)
+
+
+# 兼容旧版 App（旧包仍在调用 /api/politics/cards*）
+@app.get("/api/politics/cards/meta")
+def politics_cards_meta(user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    return _cards_meta(con, "politics")
+
+
+@app.get("/api/politics/cards")
+def politics_cards(category: str = "", source: str = "", q: str = "", limit: int = 300,
+                   offset: int = 0, user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    return _cards_list(con, "politics", category, source, q, limit, offset)
+
+
+@app.get("/api/politics/cards/{cid}")
+def politics_card(cid: int, user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    return _card_detail(con, cid)
+
+
+# ------------------------------------------------------------------ modules / reader（服务端配置驱动的通用模块与知识库阅读）
+@app.get("/api/modules")
+def modules(user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    out = []
+    for r in con.execute("SELECT key,title,icon,kind,sort,pinned,config FROM modules WHERE enabled=1 "
+                         "ORDER BY pinned, sort"):
+        try:
+            cfg = json.loads(r["config"] or "{}")
+        except Exception:
+            cfg = {}
+        out.append({"key": r["key"], "title": r["title"], "icon": r["icon"], "kind": r["kind"],
+                    "sort": r["sort"], "pinned": bool(r["pinned"]), "config": cfg})
+    return {"modules": out}
+
+
+@app.get("/api/reader/sources")
+def reader_sources(user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    rows = con.execute(
+        "SELECT s.id,s.title,s.subtitle,"
+        "(SELECT COUNT(*) FROM reader_nodes n WHERE n.source_id=s.id) count "
+        "FROM reader_sources s ORDER BY sort, id").fetchall()
+    return {"sources": [dict(r) for r in rows]}
+
+
+@app.get("/api/reader/{source}/toc")
+def reader_toc(source: str, parent: int = 0, user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    rows = con.execute(
+        "SELECT n.id,n.title,n.level,n.page,"
+        "(SELECT COUNT(*) FROM reader_nodes c WHERE c.parent_id=n.id) children "
+        "FROM reader_nodes n WHERE n.source_id=? AND n.parent_id=? ORDER BY n.seq, n.id",
+        (source, parent)).fetchall()
+    return {"source": source, "parent": parent, "items": [{
+        "id": r["id"], "title": r["title"], "level": r["level"], "page": r["page"],
+        "children": r["children"], "leaf": bool(r["children"] == 0)} for r in rows]}
+
+
+@app.get("/api/reader/{source}/search")
+def reader_search(source: str, q: str = "", limit: int = 40, user=Depends(current_user),
+                  con: sqlite3.Connection = Depends(db)):
+    q = q.strip()
+    if not q:
+        return {"items": []}
+    rows = con.execute(
+        "SELECT id,title,substr(replace(content,char(10),' '),1,120) preview,page FROM reader_nodes "
+        "WHERE source_id=? AND (title LIKE ? OR content LIKE ?) ORDER BY id LIMIT ?",
+        (source, "%" + q + "%", "%" + q + "%", limit)).fetchall()
+    return {"items": [dict(r) for r in rows]}
+
+
+@app.get("/api/reader/node/{nid}")
+def reader_node(nid: int, user=Depends(current_user), con: sqlite3.Connection = Depends(db)):
+    r = con.execute("SELECT * FROM reader_nodes WHERE id=?", (nid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "node not found")
+    src = con.execute("SELECT title FROM reader_sources WHERE id=?", (r["source_id"],)).fetchone()
+    crumbs = []
+    cur = r
+    guard = 0
+    while cur is not None and guard < 20:
+        crumbs.append({"id": cur["id"], "title": cur["title"]})
+        if cur["parent_id"] == 0:
+            break
+        cur = con.execute("SELECT id,title,parent_id FROM reader_nodes WHERE id=?", (cur["parent_id"],)).fetchone()
+        guard += 1
+    crumbs.reverse()
+    prev = con.execute(
+        "SELECT id,title FROM reader_nodes WHERE source_id=? AND parent_id=? AND "
+        "(seq<? OR (seq=? AND id<?)) ORDER BY seq DESC, id DESC LIMIT 1",
+        (r["source_id"], r["parent_id"], r["seq"], r["seq"], nid)).fetchone()
+    nxt = con.execute(
+        "SELECT id,title FROM reader_nodes WHERE source_id=? AND parent_id=? AND "
+        "(seq>? OR (seq=? AND id>?)) ORDER BY seq ASC, id ASC LIMIT 1",
+        (r["source_id"], r["parent_id"], r["seq"], r["seq"], nid)).fetchone()
+    return {"id": r["id"], "source_id": r["source_id"], "source_title": src["title"] if src else "",
+            "parent_id": r["parent_id"], "title": r["title"], "content": r["content"] or "",
+            "page": r["page"], "breadcrumb": crumbs,
+            "prev": dict(prev) if prev else None, "next": dict(nxt) if nxt else None}
