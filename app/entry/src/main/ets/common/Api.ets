@@ -404,6 +404,11 @@ export async function rawRequest(path: string, method: http.RequestMethod, body:
       } catch (e) {
         // ignore parse failure
       }
+      if (resp.responseCode === 401 && auth) {
+        // 会话失效（如服务端重建/清理过 session）：清掉本地旧 token，界面自动回到登录页
+        clearSession();
+        throw new ApiError('登录已失效，请重新登录', 401);
+      }
       throw new ApiError(msg, resp.responseCode);
     }
     return text;
